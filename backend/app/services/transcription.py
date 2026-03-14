@@ -1,11 +1,12 @@
-"""Transcription service using OpenAI Whisper API with chunking support."""
+"""Transcription service using Google Gemini multimodal audio input."""
 
 from __future__ import annotations
 
 import logging
 from pathlib import Path
 
-from openai import OpenAI
+from google import genai
+from google.genai import types
 from tenacity import retry, stop_after_attempt, wait_exponential
 
 from app.config import settings
@@ -14,9 +15,30 @@ from app.services.audio import OVERLAP_SECONDS, split_audio_chunks
 
 logger = logging.getLogger(__name__)
 
+TRANSCRIPTION_PROMPT = (
+    "Transcribe this audio file verbatim. "
+    "Return ONLY the transcription text, nothing else. "
+    "Preserve the original language of the audio."
+)
 
-def _get_client() -> OpenAI:
-    return OpenAI(api_key=settings.openai_api_key)
+
+def _get_client() -> genai.Client:
+    return genai.Client(api_key=settings.gemini_api_key)
+
+
+def _get_mime_type(audio_path: str) -> str:
+    """Determine MIME type from file extension."""
+    ext = Path(audio_path).suffix.lower()
+    mime_map = {
+        ".mp3": "audio/mpeg",
+        ".wav": "audio/wav",
+        ".ogg": "audio/ogg",
+        ".flac": "audio/flac",
+        ".aac": "audio/aac",
+        ".m4a": "audio/mp4",
+        ".webm": "audio/webm",
+    }
+    return mime_map.get(ext, "audio/mpeg")
 
 
 @retry(
@@ -24,38 +46,49 @@ def _get_client() -> OpenAI:
     wait=wait_exponential(multiplier=1, min=2, max=30),
     reraise=True,
 )
-def _transcribe_single(client: OpenAI, audio_path: str) -> dict:
-    """Transcribe a single audio file via Whisper API. Retries on rate limit."""
-    logger.info(f"Calling OpenAI Whisper API: audio_path={audio_path}")
-    
+def _transcribe_single(client: genai.Client, audio_path: str) -> dict:
+    """Transcribe a single audio file via Gemini multimodal. Retries on failure."""
+    logger.info(f"Calling Gemini API for transcription: audio_path={audio_path}")
+
+    mime_type = _get_mime_type(audio_path)
+
     with open(audio_path, "rb") as f:
-        response = client.audio.transcriptions.create(
-            model="whisper-1",
-            file=f,
-            response_format="verbose_json",
-        )
-    
-    result = {
-        "text": response.text,
-        "segments": [
-            {"start": s.start, "end": s.end, "text": s.text}
-            for s in (response.segments or [])
+        audio_bytes = f.read()
+
+    response = client.models.generate_content(
+        model=settings.gemini_model,
+        contents=[
+            types.Content(
+                role="user",
+                parts=[
+                    types.Part.from_bytes(data=audio_bytes, mime_type=mime_type),
+                    types.Part.from_text(text=TRANSCRIPTION_PROMPT),
+                ],
+            ),
         ],
-        "duration": response.duration or 0.0,
+    )
+
+    text = response.text or ""
+
+    result = {
+        "text": text.strip(),
+        "segments": [],
+        "duration": 0.0,
     }
-    
-    logger.info(f"Whisper API response: duration={result['duration']}s, segments={len(result['segments'])}")
-    
+
+    logger.info(f"Gemini transcription response: text_length={len(result['text'])} chars")
+
     return result
 
 
 def transcribe_audio(audio_path: str) -> TranscriptionResult:
-    """Transcribe audio file. Automatically chunks if file exceeds 24MB.
+    """Transcribe audio file. Automatically chunks if file exceeds size limit.
 
-    Returns TranscriptionResult with full stitched text and segments.
+    Returns TranscriptionResult with full stitched text.
+    Note: Gemini does not return segment-level timestamps like Whisper.
     """
     logger.info(f"Starting transcription: audio_path={audio_path}")
-    
+
     client = _get_client()
     chunks = split_audio_chunks(audio_path, max_chunk_size_mb=settings.whisper_chunk_size_mb)
 
@@ -71,49 +104,18 @@ def transcribe_audio(audio_path: str) -> TranscriptionResult:
     # Multi-chunk: transcribe each, stitch together
     logger.info(f"Multi-chunk transcription: {len(chunks)} chunks")
     all_text: list[str] = []
-    all_segments: list[dict] = []
-    total_duration = 0.0
-    time_offset = 0.0
 
     for i, chunk_path in enumerate(chunks):
         logger.info(f"Transcribing chunk {i+1}/{len(chunks)}: {chunk_path}")
         result = _transcribe_single(client, chunk_path)
-        chunk_text = result["text"]
-
-        # Skip overlap region for non-first chunks (first ~OVERLAP_SECONDS)
-        if i > 0 and result["segments"]:
-            # Remove segments that fall within overlap window
-            filtered_segments = [
-                s for s in result["segments"] if s["start"] >= OVERLAP_SECONDS
-            ]
-            if filtered_segments:
-                chunk_text = " ".join(s["text"] for s in filtered_segments)
-                for seg in filtered_segments:
-                    all_segments.append({
-                        "start": seg["start"] + time_offset,
-                        "end": seg["end"] + time_offset,
-                        "text": seg["text"],
-                    })
-        else:
-            for seg in result["segments"]:
-                all_segments.append({
-                    "start": seg["start"] + time_offset,
-                    "end": seg["end"] + time_offset,
-                    "text": seg["text"],
-                })
-
-        all_text.append(chunk_text)
-        chunk_duration = result["duration"]
-        # Offset next chunk's timestamps (subtract overlap)
-        time_offset += chunk_duration - OVERLAP_SECONDS if i < len(chunks) - 1 else chunk_duration
-        total_duration += chunk_duration
+        all_text.append(result["text"])
 
     final_result = TranscriptionResult(
         text=" ".join(all_text),
-        segments=all_segments,
-        duration=total_duration,
+        segments=[],
+        duration=0.0,
     )
-    
-    logger.info(f"Transcription complete: total_duration={final_result.duration}s, segments={len(final_result.segments)}")
-    
+
+    logger.info(f"Transcription complete: text_length={len(final_result.text)} chars")
+
     return final_result

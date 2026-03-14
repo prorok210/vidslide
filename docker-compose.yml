@@ -18,9 +18,10 @@ services:
     depends_on:
       redis:
         condition: service_healthy
+    env_file:
+      - .env.local
     environment:
       VIDSLIDE_REDIS_URL: redis://redis:6379/0
-      VIDSLIDE_OPENAI_API_KEY: ${OPENAI_API_KEY}
       VIDSLIDE_UPLOAD_DIR: /data/uploads
       VIDSLIDE_OUTPUT_DIR: /data/outputs
       VIDSLIDE_ALLOWED_ORIGINS: '["http://localhost","http://localhost:80"]'
@@ -35,9 +36,10 @@ services:
     depends_on:
       redis:
         condition: service_healthy
+    env_file:
+      - .env.local
     environment:
       VIDSLIDE_REDIS_URL: redis://redis:6379/0
-      VIDSLIDE_OPENAI_API_KEY: ${OPENAI_API_KEY}
       VIDSLIDE_UPLOAD_DIR: /data/uploads
       VIDSLIDE_OUTPUT_DIR: /data/outputs
       VIDSLIDE_ALLOWED_ORIGINS: '["http://localhost","http://localhost:80"]'
@@ -49,7 +51,7 @@ services:
     build:
       context: ./frontend
     ports:
-      - "80:80"
+      - "8008:80"
     depends_on:
       - api
     restart: unless-stopped

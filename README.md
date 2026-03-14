@@ -6,8 +6,8 @@ Transform videos into presentations and summaries. Upload a video file or paste 
 
 - **Video Upload**: Upload `.mp4`, `.webm`, `.mkv`, `.avi`, `.mov` files (up to 500 MB)
 - **YouTube URL**: Paste any YouTube link for automatic download and processing
-- **Speech Transcription**: OpenAI Whisper API with chunked processing for long videos
-- **AI Summarization**: GPT-4o generates executive summaries and structured slide content
+- **Speech Transcription**: Google Gemini multimodal audio input with chunked processing for long videos
+- **AI Summarization**: Gemini generates executive summaries and structured slide content
 - **PPTX Generation**: Automatic presentation creation with title slide, content slides, and bullet points
 - **Real-time Progress**: Live progress tracking through the processing pipeline
 
@@ -30,7 +30,7 @@ Transform videos into presentations and summaries. Upload a video file or paste 
 
 ```
 Upload/URL → Download → Extract Audio → Transcribe → Summarize → Generate PPTX
-                                (ffmpeg)    (Whisper)   (GPT-4o)   (python-pptx)
+                                (ffmpeg)    (Gemini)    (Gemini)   (python-pptx)
 ```
 
 **Progress stages**: `PENDING` → `DOWNLOADING` → `EXTRACTING_AUDIO` → `TRANSCRIBING` → `SUMMARIZING` → `GENERATING_PPTX` → `COMPLETE`
@@ -43,7 +43,7 @@ Upload/URL → Download → Extract Audio → Transcribe → Summarize → Gener
 | Backend | FastAPI, Python 3.12+, Pydantic v2 |
 | Task Queue | arq (async Redis queue) |
 | Cache/Queue | Redis 7 |
-| AI Services | OpenAI Whisper API, GPT-4o |
+| AI Services | Google Gemini (transcription + summarization) |
 | Media | ffmpeg, yt-dlp, pydub |
 | Presentation | python-pptx |
 | Deployment | Docker Compose |
@@ -53,7 +53,7 @@ Upload/URL → Download → Extract Audio → Transcribe → Summarize → Gener
 ### Prerequisites
 
 - Docker and Docker Compose
-- OpenAI API key
+- Google Gemini API key
 
 ### Run with Docker Compose
 
@@ -62,8 +62,8 @@ Upload/URL → Download → Extract Audio → Transcribe → Summarize → Gener
 git clone <repo-url>
 cd vidslide
 
-# Set your OpenAI API key
-export OPENAI_API_KEY=sk-your-key-here
+# Set your Gemini API key
+export GEMINI_API_KEY=your-gemini-api-key-here
 
 # Start all services
 docker compose up --build
@@ -89,7 +89,7 @@ pip install -e ".[dev]"
 docker run -d --name vidslide-redis -p 6379:6379 redis:7-alpine
 
 # Set environment variables
-export VIDSLIDE_OPENAI_API_KEY=sk-your-key-here
+export VIDSLIDE_GEMINI_API_KEY=your-gemini-api-key-here
 export VIDSLIDE_REDIS_URL=redis://localhost:6379/0
 
 # Start API server
@@ -127,7 +127,7 @@ pytest tests/test_audio.py  # Single test file
 
 | Variable | Default | Description |
 |----------|---------|-------------|
-| `VIDSLIDE_OPENAI_API_KEY` | *(required)* | OpenAI API key for Whisper and GPT-4o |
+| `VIDSLIDE_GEMINI_API_KEY` | *(required)* | Google Gemini API key for transcription and summarization |
 | `VIDSLIDE_REDIS_URL` | `redis://redis:6379/0` | Redis connection URL |
 | `VIDSLIDE_UPLOAD_DIR` | `/tmp/vidslide/uploads` | Directory for uploaded/downloaded videos |
 | `VIDSLIDE_OUTPUT_DIR` | `/tmp/vidslide/outputs` | Directory for generated PPTX files |
@@ -162,8 +162,8 @@ vidslide/
 │   │   ├── services/
 │   │   │   ├── youtube.py       # YouTube URL validation + download
 │   │   │   ├── audio.py         # Audio extraction + chunking
-│   │   │   ├── transcription.py # Whisper API transcription
-│   │   │   ├── summarizer.py    # GPT-4o summarization
+│   │   │   ├── transcription.py # Gemini multimodal transcription
+│   │   │   ├── summarizer.py    # Gemini summarization + slide gen
 │   │   │   └── pptx_gen.py      # PPTX file generation
 │   │   └── tasks/
 │   │       └── pipeline.py      # Processing pipeline orchestration

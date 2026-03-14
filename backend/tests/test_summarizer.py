@@ -21,10 +21,10 @@ from app.services.summarizer import (
 # ---------------------------------------------------------------------------
 
 
-def _make_chat_response(content: str):
-    """Build a mock ChatCompletion response with the given content string."""
+def _make_gemini_response(text: str):
+    """Build a mock Gemini response with the given text string."""
     resp = MagicMock()
-    resp.choices = [MagicMock(message=MagicMock(content=content))]
+    resp.text = text
     return resp
 
 
@@ -40,7 +40,7 @@ class TestGenerateSummary:
     def test_returns_summary_text(self, mock_get_client, sample_transcript):
         expected = "This is a concise summary of the ML tutorial."
         mock_client = MagicMock()
-        mock_client.chat.completions.create.return_value = _make_chat_response(
+        mock_client.models.generate_content.return_value = _make_gemini_response(
             expected,
         )
         mock_get_client.return_value = mock_client
@@ -48,30 +48,29 @@ class TestGenerateSummary:
         result = generate_summary(sample_transcript)
 
         assert result == expected
-        mock_client.chat.completions.create.assert_called_once()
-        call_kwargs = mock_client.chat.completions.create.call_args.kwargs
-        assert call_kwargs["model"] == "gpt-4o"
-        assert call_kwargs["temperature"] == 0.3
+        mock_client.models.generate_content.assert_called_once()
 
     @patch("app.services.summarizer._get_client")
     def test_empty_content_returns_empty_string(self, mock_get_client):
-        """When GPT-4o returns None content, result is empty string."""
+        """When Gemini returns None text, result is empty string."""
         mock_client = MagicMock()
-        mock_client.chat.completions.create.return_value = _make_chat_response(None)
+        resp = MagicMock()
+        resp.text = None
+        mock_client.models.generate_content.return_value = resp
         mock_get_client.return_value = mock_client
 
         result = generate_summary("Some transcript")
 
-        # The code does `response.choices[0].message.content or ""`
+        # The code does `response.text or ""`
         assert result == ""
 
     @patch("app.services.summarizer._get_client")
     def test_retry_on_transient_failure(self, mock_get_client):
         """Retries on transient API errors."""
         mock_client = MagicMock()
-        mock_client.chat.completions.create.side_effect = [
+        mock_client.models.generate_content.side_effect = [
             Exception("rate limit exceeded"),
-            _make_chat_response("Recovered summary"),
+            _make_gemini_response("Recovered summary"),
         ]
         mock_get_client.return_value = mock_client
 
@@ -80,7 +79,7 @@ class TestGenerateSummary:
         try:
             result = generate_summary("transcript")
             assert result == "Recovered summary"
-            assert mock_client.chat.completions.create.call_count == 2
+            assert mock_client.models.generate_content.call_count == 2
         finally:
             from tenacity import wait_exponential
             generate_summary.retry.wait = wait_exponential(
@@ -112,7 +111,7 @@ class TestGenerateSlideContent:
             ],
         })
         mock_client = MagicMock()
-        mock_client.chat.completions.create.return_value = _make_chat_response(
+        mock_client.models.generate_content.return_value = _make_gemini_response(
             valid_json,
         )
         mock_get_client.return_value = mock_client
@@ -129,10 +128,6 @@ class TestGenerateSlideContent:
             "Takeaway 1", "Takeaway 2", "Takeaway 3",
         ]
 
-        # Verify json_object response_format was requested
-        call_kwargs = mock_client.chat.completions.create.call_args.kwargs
-        assert call_kwargs["response_format"] == {"type": "json_object"}
-
     @patch("app.services.summarizer._get_client")
     def test_missing_bullet_points_defaults_to_empty(self, mock_get_client):
         """Slides without bullet_points key get empty list."""
@@ -143,7 +138,7 @@ class TestGenerateSlideContent:
             ],
         })
         mock_client = MagicMock()
-        mock_client.chat.completions.create.return_value = _make_chat_response(
+        mock_client.models.generate_content.return_value = _make_gemini_response(
             valid_json,
         )
         mock_get_client.return_value = mock_client
@@ -163,7 +158,7 @@ class TestGenerateSlideContent:
             ],
         })
         mock_client = MagicMock()
-        mock_client.chat.completions.create.return_value = _make_chat_response(
+        mock_client.models.generate_content.return_value = _make_gemini_response(
             valid_json,
         )
         mock_get_client.return_value = mock_client
@@ -185,7 +180,7 @@ class TestGenerateSlideContentErrors:
     def test_invalid_json_raises_error(self, mock_get_client):
         """Non-JSON response raises SlideContentGenerationError."""
         mock_client = MagicMock()
-        mock_client.chat.completions.create.return_value = _make_chat_response(
+        mock_client.models.generate_content.return_value = _make_gemini_response(
             "This is not JSON at all {{{",
         )
         mock_get_client.return_value = mock_client
@@ -206,7 +201,7 @@ class TestGenerateSlideContentErrors:
         """JSON without 'title' key raises SlideContentGenerationError."""
         bad_json = json.dumps({"slides": [{"title": "A", "bullet_points": []}]})
         mock_client = MagicMock()
-        mock_client.chat.completions.create.return_value = _make_chat_response(
+        mock_client.models.generate_content.return_value = _make_gemini_response(
             bad_json,
         )
         mock_get_client.return_value = mock_client
@@ -228,7 +223,7 @@ class TestGenerateSlideContentErrors:
         """JSON without 'slides' key raises SlideContentGenerationError."""
         bad_json = json.dumps({"title": "No Slides Here"})
         mock_client = MagicMock()
-        mock_client.chat.completions.create.return_value = _make_chat_response(
+        mock_client.models.generate_content.return_value = _make_gemini_response(
             bad_json,
         )
         mock_get_client.return_value = mock_client

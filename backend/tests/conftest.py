@@ -5,7 +5,7 @@ from __future__ import annotations
 import os
 
 # Set required env vars BEFORE any app imports trigger Settings() instantiation
-os.environ.setdefault("VIDSLIDE_OPENAI_API_KEY", "sk-test-key-for-testing")
+os.environ.setdefault("VIDSLIDE_GEMINI_API_KEY", "test-gemini-key")
 os.environ.setdefault("VIDSLIDE_REDIS_URL", "redis://localhost:6379/0")
 
 import tempfile
@@ -26,26 +26,15 @@ def fake_redis():
 
 
 @pytest.fixture
-def mock_openai_client():
-    """Mock OpenAI client for testing transcription and summarization."""
+def mock_gemini_client():
+    """Mock Google Gemini client for testing transcription and summarization."""
     client = MagicMock()
-    
-    # Mock transcription response
-    transcription = MagicMock()
-    transcription.text = "This is a sample transcription from the audio file."
-    transcription.segments = [
-        {"start": 0.0, "end": 2.5, "text": "This is a sample"},
-        {"start": 2.5, "end": 5.0, "text": "transcription from the audio file."},
-    ]
-    client.audio.transcriptions.create.return_value = transcription
-    
-    # Mock completion response
-    completion = MagicMock()
-    completion.choices = [
-        MagicMock(message=MagicMock(content="This is a comprehensive summary of the content."))
-    ]
-    client.chat.completions.create.return_value = completion
-    
+
+    # Mock generate_content response (used by both transcription and summarization)
+    response = MagicMock()
+    response.text = "This is a sample transcription from the audio file."
+    client.models.generate_content.return_value = response
+
     return client
 
 

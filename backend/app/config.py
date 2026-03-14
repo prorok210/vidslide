@@ -6,7 +6,8 @@ logger = logging.getLogger(__name__)
 
 
 class Settings(BaseSettings):
-    openai_api_key: str
+    gemini_api_key: str
+    gemini_model: str = "gemini-2.5-flash"
     redis_url: str = "redis://redis:6379/0"
     upload_dir: str = "/tmp/vidslide/uploads"
     output_dir: str = "/tmp/vidslide/outputs"

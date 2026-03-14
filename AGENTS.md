@@ -16,7 +16,7 @@
 - **Python 3.11+**: FastAPI, pydantic-settings, arq, tenacity, ffmpeg-python, yt-dlp
 - **Node 20+**: React 18, Tailwind v4, Vite
 - **Docker Compose**: Local dev environment (redis, backend, frontend)
-- **External Services**: OpenAI Whisper API (transcription), GPT-4o (summarization)
+- **External Services**: Google Gemini API (transcription via multimodal audio input + summarization)
 
 ## Key Conventions
 
@@ -25,7 +25,7 @@
 - **Environment variables**: Use `VIDSLIDE_` prefix (e.g., `VIDSLIDE_REDIS_URL`, `VIDSLIDE_UPLOAD_DIR`)
 - **Pydantic settings**: `Settings` class with `model_config = ConfigDict(env_prefix="VIDSLIDE_")`
 - **Custom exceptions**: Define per service (e.g., `YouTubeException`, `TranscriptionException`)
-- **Retries**: Use `@tenacity.retry()` for OpenAI API calls (3 retries, exponential backoff)
+- **Retries**: Use `@tenacity.retry()` for Gemini API calls (3 retries, exponential backoff)
 - **Data structures**:
   - **Dataclasses**: Internal data (processing state, intermediate results)
   - **Pydantic models**: API I/O (request/response validation)
@@ -45,8 +45,8 @@
 3. **arq Worker**: Long-running task picked up (2 concurrent jobs)
 4. **Download** (if YouTube): `yt-dlp` → `/tmp/vidslide/uploads/`
 5. **Extract Audio**: `ffmpeg-python` → `.wav` file
-6. **Transcribe**: OpenAI Whisper API → full transcript + sentence timestamps
-7. **Summarize**: GPT-4o with prompt → executive summary
+6. **Transcribe**: Google Gemini multimodal audio input → full transcript text
+7. **Summarize**: Gemini with system instruction → executive summary
 8. **Generate PPTX**: Custom generator creates slides from summary + speaker notes
 9. **Redis Progress**: Worker writes to `vidslide:task:{task_id}:progress` (PENDING → COMPLETE)
 10. **Frontend Polling**: `useTaskStatus` polls every 2s via `GET /api/status/{task_id}`
@@ -113,9 +113,10 @@ FAILED (any stage)
 ## External Dependencies
 
 ### APIs
-- **OpenAI Whisper API**: Speech-to-text transcription (reliable, multi-language)
-- **OpenAI GPT-4o**: Executive summarization (fast, high quality)
-- **Requires**: `OPENAI_API_KEY` in `.env`
+- **Google Gemini API**: Multimodal audio transcription and text summarization/slide generation
+- **Model**: `gemini-2.5-flash` (configurable via `VIDSLIDE_GEMINI_MODEL`)
+- **SDK**: `google-genai` (new unified Python SDK)
+- **Requires**: `VIDSLIDE_GEMINI_API_KEY` in `.env`
 
 ### System Tools
 - **ffmpeg**: Audio/video extraction (installed in Docker image)

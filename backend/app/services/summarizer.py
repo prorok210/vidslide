@@ -1,11 +1,12 @@
-"""Summarization and slide content generation using GPT-4o."""
+"""Summarization and slide content generation using Google Gemini."""
 
 from __future__ import annotations
 
 import json
 import logging
 
-from openai import OpenAI
+from google import genai
+from google.genai import types
 from tenacity import retry, stop_after_attempt, wait_exponential
 
 from app.config import settings
@@ -41,8 +42,8 @@ class SlideContentGenerationError(Exception):
     pass
 
 
-def _get_client() -> OpenAI:
-    return OpenAI(api_key=settings.openai_api_key)
+def _get_client() -> genai.Client:
+    return genai.Client(api_key=settings.gemini_api_key)
 
 
 @retry(
@@ -53,21 +54,21 @@ def _get_client() -> OpenAI:
 def generate_summary(transcript: str) -> str:
     """Generate a 3-5 paragraph summary from transcript text."""
     logger.info(f"Starting summary generation: transcript_length={len(transcript)} chars")
-    
+
     client = _get_client()
-    response = client.chat.completions.create(
-        model="gpt-4o",
-        messages=[
-            {"role": "system", "content": SUMMARY_SYSTEM_PROMPT},
-            {"role": "user", "content": f"Summarize this video transcript:\n\n{transcript}"},
-        ],
-        temperature=0.3,
-        max_tokens=2000,
+    response = client.models.generate_content(
+        model=settings.gemini_model,
+        contents=f"Summarize this video transcript:\n\n{transcript}",
+        config=types.GenerateContentConfig(
+            system_instruction=SUMMARY_SYSTEM_PROMPT,
+            temperature=0.3,
+            max_output_tokens=2000,
+        ),
     )
-    
-    summary = response.choices[0].message.content or ""
+
+    summary = response.text or ""
     logger.info(f"Summary generation complete: summary_length={len(summary)} chars")
-    
+
     return summary
 
 
@@ -82,37 +83,34 @@ def generate_slide_content(transcript: str, summary: str) -> SlideContent:
     Returns SlideContent dataclass. Raises SlideContentGenerationError on invalid JSON.
     """
     logger.info(f"Starting slide content generation: transcript_length={len(transcript)}, summary_length={len(summary)}")
-    
+
     client = _get_client()
-    response = client.chat.completions.create(
-        model="gpt-4o",
-        messages=[
-            {"role": "system", "content": SLIDES_SYSTEM_PROMPT},
-            {
-                "role": "user",
-                "content": (
-                    f"Create presentation slides based on this content.\n\n"
-                    f"SUMMARY:\n{summary}\n\n"
-                    f"FULL TRANSCRIPT:\n{transcript[:50000]}"  # Trim to fit context
-                ),
-            },
-        ],
-        response_format={"type": "json_object"},
-        temperature=0.3,
-        max_tokens=4000,
+    response = client.models.generate_content(
+        model=settings.gemini_model,
+        contents=(
+            f"Create presentation slides based on this content.\n\n"
+            f"SUMMARY:\n{summary}\n\n"
+            f"FULL TRANSCRIPT:\n{transcript[:50000]}"
+        ),
+        config=types.GenerateContentConfig(
+            system_instruction=SLIDES_SYSTEM_PROMPT,
+            response_mime_type="application/json",
+            temperature=0.3,
+            max_output_tokens=4000,
+        ),
     )
 
-    raw = response.choices[0].message.content or ""
+    raw = response.text or ""
     try:
         data = json.loads(raw)
     except json.JSONDecodeError as e:
-        logger.error(f"GPT-4o returned invalid JSON: {e}", exc_info=True)
-        raise SlideContentGenerationError(f"GPT-4o returned invalid JSON: {e}") from e
+        logger.error(f"Gemini returned invalid JSON: {e}", exc_info=True)
+        raise SlideContentGenerationError(f"Gemini returned invalid JSON: {e}") from e
 
     if "title" not in data or "slides" not in data:
-        logger.error(f"GPT-4o response missing required fields. Got keys: {list(data.keys())}")
+        logger.error(f"Gemini response missing required fields. Got keys: {list(data.keys())}")
         raise SlideContentGenerationError(
-            f"GPT-4o response missing required fields. Got keys: {list(data.keys())}"
+            f"Gemini response missing required fields. Got keys: {list(data.keys())}"
         )
 
     slides = []
@@ -126,5 +124,5 @@ def generate_slide_content(transcript: str, summary: str) -> SlideContent:
 
     result = SlideContent(title=data["title"], slides=slides)
     logger.info(f"Slide content generation complete: title={result.title}, num_slides={len(result.slides)}")
-    
+
     return result
