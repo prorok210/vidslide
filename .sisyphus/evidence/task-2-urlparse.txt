@@ -1,0 +1,3 @@
+from urllib.parse import urlparse
+    """Parse redis URL into RedisSettings using urllib.parse.urlparse."""
+    parsed = urlparse(redis_url)

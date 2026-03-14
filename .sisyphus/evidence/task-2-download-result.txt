@@ -1,0 +1,4 @@
+from app.models import DownloadResult
+def download_youtube_video(url: str, output_dir: str) -> DownloadResult:
+    """Download YouTube video audio. Returns DownloadResult dataclass.
+            return DownloadResult(

@@ -1,0 +1,46 @@
+# Task 3: conftest + Audio Tests — Summary
+
+## Files Created
+1. /home/vladislav/projects/vidslide/backend/tests/__init__.py (0 lines - already existed)
+2. /home/vladislav/projects/vidslide/backend/tests/conftest.py (183 lines)
+3. /home/vladislav/projects/vidslide/backend/tests/test_audio.py (183 lines)
+
+## Fixtures Created (6 total)
+1. fake_redis — FakeRedis async instance for testing without real Redis
+2. mock_openai_client — Mock OpenAI client for transcription/summarization tests
+3. sample_transcript — Realistic ~500 word transcript text
+4. sample_slide_content — SlideContent with 5 slides, 3-4 bullet points each
+5. tmp_audio_file — Creates tiny valid MP3 using pydub.AudioSegment.silent()
+6. tmp_video_file — Creates minimal dummy video file (for mocked ffmpeg tests)
+
+## Tests Created (8 total)
+1. test_overlap_constant — Verifies OVERLAP_SECONDS == 5.0
+2. test_extract_audio_success — Mocks subprocess.run, verifies ffmpeg args
+3. test_extract_audio_ffmpeg_failure — Verifies RuntimeError on non-zero returncode
+4. test_get_audio_duration_success — Mocks ffprobe, verifies float return
+5. test_get_audio_duration_ffprobe_failure — Verifies RuntimeError on ffprobe failure
+6. test_split_audio_chunks_small_file — Verifies single file return for small audio
+7. test_split_audio_chunks_large_file — Uses real pydub, verifies chunking for large files
+8. test_split_audio_chunks_overlap_calculation — Verifies overlap calculation correctness
+
+## Test Results
+✅ All 8 tests PASSED in 1.10s
+✅ conftest fixtures importable
+✅ pytest -v --tb=short ran successfully
+
+## Mocking Strategy
+- subprocess.run mocked for ffmpeg/ffprobe tests (no real ffmpeg execution needed)
+- Real pydub usage for split_audio_chunks tests (creates actual audio files)
+- fakeredis for async Redis mocking
+- unittest.mock.Mock/patch for OpenAI client
+
+## Environment Setup
+- Virtual environment created at backend/.venv
+- Dependencies installed via pip install -e ".[dev]"
+- Python 3.14 compatibility issue resolved (audioop-lts package installed)
+- ffmpeg/ffprobe available at /usr/bin/ffmpeg, /usr/bin/ffprobe
+
+## Evidence Files Created
+- task-3-audio-tests.txt — pytest output with all 8 tests passing
+- task-3-conftest.txt — fixture import verification
+- task-3-summary.txt — this summary file

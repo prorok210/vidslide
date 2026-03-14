@@ -1,0 +1,11 @@
+ .env.example                                 |  2 +-
+ .sisyphus/notepads/vidslide-mvp/learnings.md | 16 ++++++++
+ .sisyphus/plans/vidslide-mvp.md              |  2 +-
+ backend/app/config.py                        |  7 +++-
+ backend/app/main.py                          | 60 +++++++++++++++++++++++-----
+ backend/app/services/audio.py                | 37 ++++++++++++++++-
+ backend/app/services/summarizer.py           | 20 +++++++++-
+ backend/app/services/transcription.py        | 31 +++++++++++---
+ backend/app/services/youtube.py              | 45 +++++++++++++++------
+ backend/app/worker.py                        | 30 +++++++++-----
+ 10 files changed, 205 insertions(+), 45 deletions(-)

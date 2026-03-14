@@ -1,0 +1,1 @@
+    app.state.redis_pool = redis_pool

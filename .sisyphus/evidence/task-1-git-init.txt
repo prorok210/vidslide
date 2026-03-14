@@ -1,0 +1,5 @@
+true
+---
+dfc4253 init: project scaffolding with AGENTS.md and README stub
+---
+?? .sisyphus/evidence/

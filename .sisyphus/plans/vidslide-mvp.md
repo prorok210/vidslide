@@ -199,7 +199,7 @@ Max Concurrent: 4 (Waves 2 & 3)
 
 ## TODOs
 
-- [ ] 1. Git Init + AGENTS.md + README Stub
+- [x] 1. Git Init + AGENTS.md + README Stub
 
   **What to do**:
   - Initialize git repository in `/home/vladislav/projects/vidslide/`
@@ -289,7 +289,7 @@ Max Concurrent: 4 (Waves 2 & 3)
   - Files: All existing files + `AGENTS.md` + `README.md`
   - Pre-commit: `test -f AGENTS.md && test -f README.md`
 
-- [ ] 2. Fix 12 Bugs in Existing Backend Code + Add Logging
+- [x] 2. Fix 12 Bugs in Existing Backend Code + Add Logging
 
   **What to do**:
   - **BUG-1**: Fix `.env.example` line 1: change `OPENAI_API_KEY=sk-your-key-here` to `VIDSLIDE_OPENAI_API_KEY=sk-your-key-here`
@@ -411,7 +411,7 @@ Max Concurrent: 4 (Waves 2 & 3)
   - Files: `config.py`, `main.py`, `worker.py`, `youtube.py`, `audio.py`, `transcription.py`, `summarizer.py`, `.env.example`
   - Pre-commit: `cd backend && ruff check .`
 
-- [ ] 3. Add conftest.py + Tests for Audio Service
+- [x] 3. Add conftest.py + Tests for Audio Service
 
   **What to do**:
   - Create `backend/tests/conftest.py` with shared fixtures:

@@ -1,0 +1,2 @@
+            # Use prepare_filename to get the actual output path
+            prepared_filename = ydl.prepare_filename(result)

@@ -1,0 +1,58 @@
+services:
+  redis:
+    image: redis:7-alpine
+    ports:
+      - "6379:6379"
+    healthcheck:
+      test: ["CMD", "redis-cli", "ping"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+    restart: unless-stopped
+
+  api:
+    build:
+      context: ./backend
+    ports:
+      - "8000:8000"
+    depends_on:
+      redis:
+        condition: service_healthy
+    environment:
+      VIDSLIDE_REDIS_URL: redis://redis:6379/0
+      VIDSLIDE_OPENAI_API_KEY: ${OPENAI_API_KEY}
+      VIDSLIDE_UPLOAD_DIR: /data/uploads
+      VIDSLIDE_OUTPUT_DIR: /data/outputs
+      VIDSLIDE_ALLOWED_ORIGINS: '["http://localhost","http://localhost:80"]'
+    volumes:
+      - vidslide-data:/data
+    restart: unless-stopped
+
+  worker:
+    build:
+      context: ./backend
+    command: ["arq", "app.worker.WorkerSettings"]
+    depends_on:
+      redis:
+        condition: service_healthy
+    environment:
+      VIDSLIDE_REDIS_URL: redis://redis:6379/0
+      VIDSLIDE_OPENAI_API_KEY: ${OPENAI_API_KEY}
+      VIDSLIDE_UPLOAD_DIR: /data/uploads
+      VIDSLIDE_OUTPUT_DIR: /data/outputs
+      VIDSLIDE_ALLOWED_ORIGINS: '["http://localhost","http://localhost:80"]'
+    volumes:
+      - vidslide-data:/data
+    restart: unless-stopped
+
+  frontend:
+    build:
+      context: ./frontend
+    ports:
+      - "80:80"
+    depends_on:
+      - api
+    restart: unless-stopped
+
+volumes:
+  vidslide-data:

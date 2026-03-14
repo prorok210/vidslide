@@ -1,0 +1,6 @@
+backend/app/services/audio.py:OVERLAP_SECONDS = 5.0
+backend/app/services/audio.py:    overlap_seconds: float = OVERLAP_SECONDS,
+backend/app/services/transcription.py:from app.services.audio import OVERLAP_SECONDS, split_audio_chunks
+backend/app/services/transcription.py:        # Skip overlap region for non-first chunks (first ~OVERLAP_SECONDS)
+backend/app/services/transcription.py:                s for s in result["segments"] if s["start"] >= OVERLAP_SECONDS
+backend/app/services/transcription.py:        time_offset += chunk_duration - OVERLAP_SECONDS if i < len(chunks) - 1 else chunk_duration

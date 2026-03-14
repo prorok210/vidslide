@@ -3,12 +3,15 @@
 from __future__ import annotations
 
 import json
+import logging
 
 from openai import OpenAI
 from tenacity import retry, stop_after_attempt, wait_exponential
 
 from app.config import settings
 from app.models import Slide, SlideContent
+
+logger = logging.getLogger(__name__)
 
 SUMMARY_SYSTEM_PROMPT = """You are a professional content summarizer.
 Given a video transcript, produce a clear, concise summary in 3-5 paragraphs.
@@ -49,6 +52,8 @@ def _get_client() -> OpenAI:
 )
 def generate_summary(transcript: str) -> str:
     """Generate a 3-5 paragraph summary from transcript text."""
+    logger.info(f"Starting summary generation: transcript_length={len(transcript)} chars")
+    
     client = _get_client()
     response = client.chat.completions.create(
         model="gpt-4o",
@@ -59,7 +64,11 @@ def generate_summary(transcript: str) -> str:
         temperature=0.3,
         max_tokens=2000,
     )
-    return response.choices[0].message.content or ""
+    
+    summary = response.choices[0].message.content or ""
+    logger.info(f"Summary generation complete: summary_length={len(summary)} chars")
+    
+    return summary
 
 
 @retry(
@@ -72,6 +81,8 @@ def generate_slide_content(transcript: str, summary: str) -> SlideContent:
 
     Returns SlideContent dataclass. Raises SlideContentGenerationError on invalid JSON.
     """
+    logger.info(f"Starting slide content generation: transcript_length={len(transcript)}, summary_length={len(summary)}")
+    
     client = _get_client()
     response = client.chat.completions.create(
         model="gpt-4o",
@@ -95,9 +106,11 @@ def generate_slide_content(transcript: str, summary: str) -> SlideContent:
     try:
         data = json.loads(raw)
     except json.JSONDecodeError as e:
+        logger.error(f"GPT-4o returned invalid JSON: {e}", exc_info=True)
         raise SlideContentGenerationError(f"GPT-4o returned invalid JSON: {e}") from e
 
     if "title" not in data or "slides" not in data:
+        logger.error(f"GPT-4o response missing required fields. Got keys: {list(data.keys())}")
         raise SlideContentGenerationError(
             f"GPT-4o response missing required fields. Got keys: {list(data.keys())}"
         )
@@ -111,4 +124,7 @@ def generate_slide_content(transcript: str, summary: str) -> SlideContent:
             )
         )
 
-    return SlideContent(title=data["title"], slides=slides)
+    result = SlideContent(title=data["title"], slides=slides)
+    logger.info(f"Slide content generation complete: title={result.title}, num_slides={len(result.slides)}")
+    
+    return result

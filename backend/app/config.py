@@ -1,8 +1,12 @@
+import logging
+
 from pydantic_settings import BaseSettings
+
+logger = logging.getLogger(__name__)
 
 
 class Settings(BaseSettings):
-    openai_api_key: str = ""
+    openai_api_key: str
     redis_url: str = "redis://redis:6379/0"
     upload_dir: str = "/tmp/vidslide/uploads"
     output_dir: str = "/tmp/vidslide/outputs"
@@ -15,3 +19,4 @@ class Settings(BaseSettings):
 
 
 settings = Settings()
+logger.info(f"Settings loaded: redis_url={settings.redis_url}, upload_dir={settings.upload_dir}, output_dir={settings.output_dir}")
