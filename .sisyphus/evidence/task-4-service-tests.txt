@@ -1,0 +1,48 @@
+============================= test session starts ==============================
+platform linux -- Python 3.14.3, pytest-9.0.2, pluggy-1.6.0 -- /home/vladislav/projects/vidslide/backend/.venv/bin/python3
+cachedir: .pytest_cache
+rootdir: /home/vladislav/projects/vidslide/backend
+configfile: pyproject.toml
+plugins: asyncio-1.3.0, anyio-4.12.1, cov-7.0.0
+asyncio: mode=Mode.AUTO, debug=False, asyncio_default_fixture_loop_scope=None, asyncio_default_test_loop_scope=function
+collecting ... collected 31 items
+
+tests/test_youtube.py::TestValidateYoutubeUrl::test_valid_urls[https://www.youtube.com/watch?v=dQw4w9WgXcQ] PASSED [  3%]
+tests/test_youtube.py::TestValidateYoutubeUrl::test_valid_urls[http://www.youtube.com/watch?v=dQw4w9WgXcQ] PASSED [  6%]
+tests/test_youtube.py::TestValidateYoutubeUrl::test_valid_urls[https://youtube.com/watch?v=dQw4w9WgXcQ] PASSED [  9%]
+tests/test_youtube.py::TestValidateYoutubeUrl::test_valid_urls[https://youtu.be/dQw4w9WgXcQ] PASSED [ 12%]
+tests/test_youtube.py::TestValidateYoutubeUrl::test_valid_urls[https://www.youtube.com/shorts/abc123] PASSED [ 16%]
+tests/test_youtube.py::TestValidateYoutubeUrl::test_invalid_urls[https://vimeo.com/123456] PASSED [ 19%]
+tests/test_youtube.py::TestValidateYoutubeUrl::test_invalid_urls[https://example.com/video] PASSED [ 22%]
+tests/test_youtube.py::TestValidateYoutubeUrl::test_invalid_urls[not-a-url] PASSED [ 25%]
+tests/test_youtube.py::TestValidateYoutubeUrl::test_invalid_urls[] PASSED [ 29%]
+tests/test_youtube.py::TestValidateYoutubeUrl::test_invalid_urls[https://youtube.com/playlist?list=PLrAXtmE] PASSED [ 32%]
+tests/test_youtube.py::TestValidateYoutubeUrl::test_invalid_urls[https://youtube.com/channel/UC12345] PASSED [ 35%]
+tests/test_youtube.py::TestGetVideoInfo::test_success PASSED             [ 38%]
+tests/test_youtube.py::TestGetVideoInfo::test_missing_fields_use_defaults PASSED [ 41%]
+tests/test_youtube.py::TestGetVideoInfo::test_download_error_raises_video_unavailable PASSED [ 45%]
+tests/test_youtube.py::TestDownloadYoutubeVideo::test_success PASSED     [ 48%]
+tests/test_youtube.py::TestDownloadYoutubeVideo::test_video_too_long_raises PASSED [ 51%]
+tests/test_youtube.py::TestDownloadYoutubeVideo::test_download_error_raises_youtube_download_error PASSED [ 54%]
+tests/test_transcription.py::TestTranscribeSingle::test_success PASSED   [ 58%]
+tests/test_transcription.py::TestTranscribeSingle::test_retry_on_failure PASSED [ 61%]
+tests/test_transcription.py::TestTranscribeAudioSingleChunk::test_single_chunk_returns_transcription_result PASSED [ 64%]
+tests/test_transcription.py::TestTranscribeAudioMultiChunk::test_multi_chunk_text_stitching PASSED [ 67%]
+tests/test_transcription.py::TestTranscribeAudioMultiChunk::test_three_chunks_stitched_in_order PASSED [ 70%]
+tests/test_summarizer.py::TestGenerateSummary::test_returns_summary_text PASSED [ 74%]
+tests/test_summarizer.py::TestGenerateSummary::test_empty_content_returns_empty_string PASSED [ 77%]
+tests/test_summarizer.py::TestGenerateSummary::test_retry_on_transient_failure PASSED [ 80%]
+tests/test_summarizer.py::TestGenerateSlideContent::test_valid_json_returns_slide_content PASSED [ 83%]
+tests/test_summarizer.py::TestGenerateSlideContent::test_missing_bullet_points_defaults_to_empty PASSED [ 87%]
+tests/test_summarizer.py::TestGenerateSlideContent::test_missing_slide_title_defaults_to_untitled PASSED [ 90%]
+tests/test_summarizer.py::TestGenerateSlideContentErrors::test_invalid_json_raises_error PASSED [ 93%]
+tests/test_summarizer.py::TestGenerateSlideContentErrors::test_missing_title_key_raises_error PASSED [ 96%]
+tests/test_summarizer.py::TestGenerateSlideContentErrors::test_missing_slides_key_raises_error PASSED [100%]
+
+=============================== warnings summary ===============================
+.venv/lib/python3.14/site-packages/google/genai/types.py:43
+  /home/vladislav/projects/vidslide/backend/.venv/lib/python3.14/site-packages/google/genai/types.py:43: DeprecationWarning: '_UnionGenericAlias' is deprecated and slated for removal in Python 3.17
+    VersionedUnionType = Union[builtin_types.UnionType, _UnionGenericAlias]
+
+-- Docs: https://docs.pytest.org/en/stable/how-to/capture-warnings.html
+======================== 31 passed, 1 warning in 0.76s =========================

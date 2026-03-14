@@ -1,0 +1,15 @@
+Task 4 Service Tests - API Key Verification
+
+Files checked:
+- backend/tests/test_youtube.py
+- backend/tests/test_transcription.py  
+- backend/tests/test_summarizer.py
+
+Verification: grep -E pattern for sk- tokens and api_key assignments
+
+Result: No hardcoded API keys or secrets found.
+
+All tests use mocking (_get_client patched, mock_openai_client fixture).
+Test API key set via conftest.py: VIDSLIDE_GEMINI_API_KEY=test-gemini-key
+
+Date: Sun Mar 15 12:38:16 AM MSK 2026

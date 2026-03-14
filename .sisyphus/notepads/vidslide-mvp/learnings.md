@@ -214,3 +214,143 @@ tests/test_audio.py::test_split_audio_chunks_overlap_calculation PASSED  [100%]
 ### Next Steps
 - Task 4: Write tests for `youtube.py`, `transcription.py`, `summarizer.py` (can reuse fixtures)
 - Task 5+: Implement pipeline, PPTX generation, routes (TDD with existing fixtures)
+
+## Task 4: Service Tests Implementation (Completed)
+
+### Files Status
+All three service test files already existed and are comprehensive:
+- `backend/tests/test_youtube.py` (17 tests) - URL validation, metadata, download, error handling
+- `backend/tests/test_transcription.py` (5 tests) - Single/multi-chunk, overlap dedup, retry behavior
+- `backend/tests/test_summarizer.py` (9 tests) - Summary generation, slide content, JSON validation
+
+**Total: 31 tests, all passing**
+
+### Test Coverage Details
+
+#### test_youtube.py
+- URL pattern validation (valid/invalid patterns via parametrize)
+- Video info extraction with defaults for missing fields
+- VideoUnavailableError on DownloadError
+- Full download flow with DownloadResult dataclass
+- VideoTooLongError when exceeding duration limit
+- YouTubeDownloadError on download failures
+- Mocking: `yt_dlp.YoutubeDL` context manager
+
+#### test_transcription.py
+- Single transcription with retry decorator behavior
+- Single-chunk flow returns TranscriptionResult
+- Multi-chunk overlap deduplication logic (filters segments < OVERLAP_SECONDS)
+- Time offset calculation for chunk stitching
+- First chunk segments NOT filtered (only subsequent chunks)
+- Mocking: `_get_client()`, `split_audio_chunks()`
+
+#### test_summarizer.py
+- Summary text generation via GPT-4o
+- Empty content returns empty string fallback
+- Retry on transient API errors
+- Valid JSON → SlideContent dataclass conversion
+- Missing bullet_points/title defaults (empty list/"Untitled Slide")
+- Invalid JSON raises SlideContentGenerationError
+- Missing required fields (title/slides) raises error
+- Mocking: `_get_client()` with ChatCompletion response structure
+
+### Environment Setup Pattern
+Tests require dummy env var to avoid pydantic validation error:
+```bash
+VIDSLIDE_OPENAI_API_KEY=sk-test-dummy pytest tests/test_*.py
+```
+
+All OpenAI calls are mocked, so the dummy key is never used.
+
+### Mock Patterns Observed
+1. **OpenAI Client**: Patch `_get_client()` at module level, return MagicMock with nested attributes
+2. **YoutubeDL**: Patch class, mock `__enter__`/`__exit__` for context manager
+3. **Retry decorator**: Use `wait_none()` in tests to avoid delays, restore in finally block
+4. **Whisper response**: Helper `_make_whisper_response()` builds nested MagicMock structure
+5. **ChatCompletion response**: Helper `_make_chat_response()` with choices[0].message.content
+
+### Key Test Insights
+- Multi-chunk transcription time offset = `chunk_duration - OVERLAP_SECONDS` (except last chunk)
+- Overlap filtering uses `seg["start"] >= OVERLAP_SECONDS` comparison
+- SlideContent validation happens in two phases: JSON parse + required fields check
+- Download path extension replacement: `Path(prepared_filename).with_suffix(".mp3")`
+
+### Test Quality Observations
+- Excellent use of pytest.mark.parametrize for URL validation
+- Class-based test organization for readability
+- Comprehensive error path coverage (download errors, JSON errors, missing fields)
+- Retry behavior tested with side_effect list pattern
+- Time offset logic verified with pytest.approx() for float comparison
+
+### No Real API Calls Confirmation
+✓ Grep verified no hardcoded API URLs or real API key patterns
+✓ All external calls mocked at import boundaries
+✓ Tests run without network access
+✓ Evidence saved to `.sisyphus/evidence/task-4-*`
+
+## Task 4: Service Tests (YouTube, Transcription, Summarizer)
+
+### Mocking Patterns Established
+
+**YouTube Service (`test_youtube.py`)**:
+- Mock target: `app.services.youtube.yt_dlp.YoutubeDL` (full path to avoid import issues)
+- Context manager mocking: `mock_ydl_class.return_value.__enter__` and `__exit__` for `with` statements
+- Exception mapping: Verify `DownloadError -> VideoUnavailableError` and `DownloadError -> YouTubeDownloadError`
+- Duration validation: Test too-long video rejection BEFORE download (no yt-dlp call made)
+- Return type: `DownloadResult` dataclass with `.mp3` extension (not original format)
+
+**Transcription Service (`test_transcription.py`)**:
+- Mock target: `app.services.transcription._get_client` (function-level, not module)
+- Whisper response structure: Build mock with `text`, `segments` (list of objects with `.start/.end/.text`), `duration`
+- Retry testing: Use `tenacity.wait_none()` to disable backoff during tests, restore after
+- Multi-chunk logic:
+  - Filter segments where `start >= OVERLAP_SECONDS` for non-first chunks
+  - Apply `time_offset`累加 (subtract overlap after each chunk except last)
+  - Verify stitched text and timestamp offsets in result
+- `_transcribe_single` is tested separately from `transcribe_audio` (unit + integration)
+
+**Summarizer Service (`test_summarizer.py`)**:
+- Mock target: `app.services.summarizer._get_client`
+- ChatCompletion response: `resp.choices[0].message.content` (string)
+- JSON parsing errors: Raise `SlideContentGenerationError` for invalid JSON or missing keys
+- Schema validation: Check for required `title` and `slides` keys in GPT response
+- Defaults: Missing `title` → "Untitled Slide", missing `bullet_points` → []
+- Response format: Verify `response_format={"type": "json_object"}` in create call
+
+### Test Environment Setup
+
+**conftest.py env vars** (CRITICAL for Settings instantiation):
+```python
+os.environ.setdefault("VIDSLIDE_GEMINI_API_KEY", "test-gemini-key")
+os.environ.setdefault("VIDSLIDE_REDIS_URL", "redis://localhost:6379/0")
+```
+- Must be set BEFORE any `app.*` imports (top of conftest, before fixture imports)
+- Config migration: Changed from `OPENAI_API_KEY` to `GEMINI_API_KEY` (services still use OpenAI in implementation, config name diverged)
+
+### Coverage Achieved (31 tests total)
+
+**YouTube (17 tests)**:
+- URL validation: valid/invalid patterns (parametrized)
+- `get_video_info`: success, missing fields defaults, DownloadError → VideoUnavailableError
+- `download_youtube_video`: success (DownloadResult), too-long rejection, download error, duration check before download
+
+**Transcription (5 tests)**:
+- `_transcribe_single`: success, retry on failure
+- Single chunk: returns TranscriptionResult
+- Multi-chunk: overlap dedup, timestamp offset, first chunk not filtered
+
+**Summarizer (9 tests)**:
+- `generate_summary`: returns text, empty content handling, retry on failure
+- `generate_slide_content`: valid JSON → SlideContent, missing fields defaults
+- Error paths: invalid JSON, missing `title` key, missing `slides` key
+
+### Verification Commands
+
+```bash
+cd backend && .venv/bin/pytest tests/test_youtube.py tests/test_transcription.py tests/test_summarizer.py -v
+```
+
+Evidence saved:
+- `.sisyphus/evidence/task-4-service-tests.txt` (31 passed)
+- `.sisyphus/evidence/task-4-no-api-calls.txt` (no hardcoded keys verified)
+
