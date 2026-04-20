@@ -3,11 +3,13 @@
 from __future__ import annotations
 
 import logging
+from collections.abc import Callable
 from pathlib import Path
+from typing import Any
 
-from google import genai
-from google.genai import types
-from tenacity import retry, stop_after_attempt, wait_exponential
+from google import genai  # pyright: ignore[reportAttributeAccessIssue, reportMissingImports]
+from google.genai import types  # pyright: ignore[reportMissingImports]
+from tenacity import retry, stop_after_attempt, wait_exponential  # pyright: ignore[reportMissingImports]
 
 from app.config import settings
 from app.models import TranscriptionResult
@@ -46,7 +48,7 @@ def _get_mime_type(audio_path: str) -> str:
     wait=wait_exponential(multiplier=1, min=2, max=30),
     reraise=True,
 )
-def _transcribe_single(client: genai.Client, audio_path: str) -> dict:
+def _transcribe_single(client: genai.Client, audio_path: str) -> dict[str, Any]:
     """Transcribe a single audio file via Gemini multimodal. Retries on failure."""
     logger.info(f"Calling Gemini API for transcription: audio_path={audio_path}")
 
@@ -76,12 +78,15 @@ def _transcribe_single(client: genai.Client, audio_path: str) -> dict:
         "duration": 0.0,
     }
 
-    logger.info(f"Gemini transcription response: text_length={len(result['text'])} chars")
+    logger.info(f"Gemini transcription response: text_length={len(str(result['text']))} chars")
 
     return result
 
 
-def transcribe_audio(audio_path: str) -> TranscriptionResult:
+def transcribe_audio(
+    audio_path: str,
+    progress_callback: Callable[[int, int], None] | None = None,
+) -> TranscriptionResult:
     """Transcribe audio file. Automatically chunks if file exceeds size limit.
 
     Returns TranscriptionResult with full stitched text.
@@ -95,6 +100,8 @@ def transcribe_audio(audio_path: str) -> TranscriptionResult:
     if len(chunks) == 1:
         logger.info("Single chunk transcription")
         result = _transcribe_single(client, chunks[0])
+        if progress_callback is not None:
+            progress_callback(1, 1)
         return TranscriptionResult(
             text=result["text"],
             segments=result["segments"],
@@ -109,6 +116,8 @@ def transcribe_audio(audio_path: str) -> TranscriptionResult:
         logger.info(f"Transcribing chunk {i+1}/{len(chunks)}: {chunk_path}")
         result = _transcribe_single(client, chunk_path)
         all_text.append(result["text"])
+        if progress_callback is not None:
+            progress_callback(i + 1, len(chunks))
 
     final_result = TranscriptionResult(
         text=" ".join(all_text),

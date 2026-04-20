@@ -12,7 +12,7 @@ from app.services.audio import extract_audio
 from app.services.pptx_gen import generate_pptx
 from app.services.summarizer import generate_slide_content, generate_summary
 from app.services.transcription import transcribe_audio
-from app.services.youtube import download_youtube_video
+from app.services.youtube import download_youtube_video, get_video_info, get_youtube_transcript
 
 logger = logging.getLogger(__name__)
 
@@ -26,15 +26,25 @@ async def update_progress(
     stage: str,
     progress: int,
     error: str | None = None,
+    sub_stage: str | None = None,
+    detail: str | None = None,
 ) -> None:
     key = f"vidslide:task:{task_id}"
-    data = json.dumps({"stage": stage, "progress": progress, "error": error})
+    data = json.dumps({
+        "stage": stage,
+        "progress": progress,
+        "error": error,
+        "sub_stage": sub_stage,
+        "detail": detail,
+    })
     await redis.set(key, data, ex=PROGRESS_TTL)
     logger.info(
-        "Progress update: task_id=%s, stage=%s, progress=%s",
+        "Progress update: task_id=%s, stage=%s, progress=%s, sub_stage=%s, detail=%s",
         task_id,
         stage,
         progress,
+        sub_stage,
+        detail,
     )
 
 
@@ -44,6 +54,7 @@ async def process_video(
     source_type: str,
     source: str,
     title: str | None = None,
+    theme: str = "corporate",
 ) -> None:
     redis = ctx["redis"]
     upload_dir = settings.upload_dir
@@ -56,29 +67,155 @@ async def process_video(
 
     try:
         if source_type == "youtube":
-            await update_progress(redis, task_id, TaskStage.DOWNLOADING, 10)
-            download_result = await asyncio.to_thread(download_youtube_video, source, upload_dir)
-            video_path = download_result.video_path
-            title = title or download_result.title
+            # ----------------------------------------------------------------
+            # Transcript fast-path: attempt to fetch pre-existing captions.
+            # This skips DOWNLOADING + EXTRACTING_AUDIO + TRANSCRIBING entirely
+            # for videos that already have auto-generated or manual captions.
+            # Falls back silently to the full audio pipeline when unavailable.
+            # ----------------------------------------------------------------
+            await update_progress(
+                redis, task_id, TaskStage.DOWNLOADING, 5,
+                sub_stage="checking_transcript",
+                detail="Checking for existing transcript",
+            )
+            transcription = await asyncio.to_thread(get_youtube_transcript, source)
+
+            if transcription is not None:
+                logger.info("Transcript fast-path succeeded, skipping audio download: task_id=%s", task_id)
+                await update_progress(
+                    redis, task_id, TaskStage.TRANSCRIBING, 30,
+                    sub_stage="complete",
+                    detail="Transcript retrieved from YouTube captions",
+                )
+                # Resolve video title via a lightweight metadata fetch
+                await update_progress(
+                    redis, task_id, TaskStage.DOWNLOADING, 10,
+                    sub_stage="fetching_metadata",
+                    detail="Fetching video metadata",
+                )
+                try:
+                    info = await asyncio.to_thread(get_video_info, source)
+                    title = title or info.get("title")
+                except Exception as meta_err:
+                    logger.warning(
+                        "Metadata fetch failed after transcript fast-path: task_id=%s, error=%s",
+                        task_id, meta_err,
+                    )
+            else:
+                # Full audio pipeline
+                await update_progress(
+                    redis, task_id, TaskStage.DOWNLOADING, 10,
+                    sub_stage="connecting",
+                    detail="Connecting to YouTube",
+                )
+                await update_progress(
+                    redis, task_id, TaskStage.DOWNLOADING, 15,
+                    sub_stage="downloading",
+                    detail="Downloading video",
+                )
+                download_result = await asyncio.to_thread(download_youtube_video, source, upload_dir)
+                video_path = download_result.video_path
+                title = title or download_result.title
+
+                await update_progress(
+                    redis, task_id, TaskStage.EXTRACTING_AUDIO, 20,
+                    sub_stage="extracting",
+                    detail="Extracting audio track",
+                )
+                audio_path = str(Path(upload_dir) / f"{task_id}.mp3")
+                _ = await asyncio.to_thread(extract_audio, video_path, audio_path)
+                await update_progress(
+                    redis, task_id, TaskStage.EXTRACTING_AUDIO, 25,
+                    sub_stage="converting",
+                    detail="Converting audio format",
+                )
+
+                await update_progress(
+                    redis, task_id, TaskStage.TRANSCRIBING, 30,
+                    sub_stage="starting",
+                    detail="Starting transcription",
+                )
+                transcription = await asyncio.to_thread(transcribe_audio, audio_path)
+                await update_progress(
+                    redis, task_id, TaskStage.TRANSCRIBING, 60,
+                    sub_stage="complete",
+                    detail="Transcription complete",
+                )
         else:
             video_path = source
             title = title or Path(source).stem
 
-        await update_progress(redis, task_id, TaskStage.EXTRACTING_AUDIO, 20)
-        audio_path = str(Path(upload_dir) / f"{task_id}.mp3")
-        _ = await asyncio.to_thread(extract_audio, video_path, audio_path)
+            await update_progress(
+                redis, task_id, TaskStage.EXTRACTING_AUDIO, 20,
+                sub_stage="extracting",
+                detail="Extracting audio track",
+            )
+            audio_path = str(Path(upload_dir) / f"{task_id}.mp3")
+            _ = await asyncio.to_thread(extract_audio, video_path, audio_path)
+            await update_progress(
+                redis, task_id, TaskStage.EXTRACTING_AUDIO, 25,
+                sub_stage="converting",
+                detail="Converting audio format",
+            )
 
-        await update_progress(redis, task_id, TaskStage.TRANSCRIBING, 40)
-        transcription = await asyncio.to_thread(transcribe_audio, audio_path)
+            await update_progress(
+                redis, task_id, TaskStage.TRANSCRIBING, 30,
+                sub_stage="starting",
+                detail="Starting transcription",
+            )
+            transcription = await asyncio.to_thread(transcribe_audio, audio_path)
+            await update_progress(
+                redis, task_id, TaskStage.TRANSCRIBING, 60,
+                sub_stage="complete",
+                detail="Transcription complete",
+            )
 
-        await update_progress(redis, task_id, TaskStage.SUMMARIZING, 65)
+        await update_progress(
+            redis, task_id, TaskStage.SUMMARIZING, 65,
+            sub_stage="generating_summary",
+            detail="Generating summary",
+        )
         summary = await asyncio.to_thread(generate_summary, transcription.text)
 
+        await update_progress(
+            redis, task_id, TaskStage.SUMMARIZING, 70,
+            sub_stage="generating_slides",
+            detail="Generating slide content",
+        )
         slide_content = await asyncio.to_thread(generate_slide_content, transcription.text, summary)
 
-        await update_progress(redis, task_id, TaskStage.GENERATING_PPTX, 85)
+        slide_content.theme = theme
+
+        await update_progress(
+            redis, task_id, TaskStage.GENERATING_PPTX, 75,
+            sub_stage="creating_slides",
+            detail="Creating slide content",
+        )
+
+        if settings.unsplash_access_key:
+            await update_progress(
+                redis, task_id, TaskStage.GENERATING_PPTX, 80,
+                sub_stage="fetching_images",
+                detail="Fetching slide images",
+            )
+            from app.services.unsplash import fetch_slide_images
+            slide_content.slides = await asyncio.to_thread(
+                fetch_slide_images, slide_content.slides, settings.unsplash_access_key
+            )
+
+        await update_progress(
+            redis, task_id, TaskStage.GENERATING_PPTX, 85,
+            sub_stage="generating_pptx",
+            detail="Building presentation",
+        )
         pptx_path = str(Path(output_dir) / f"{task_id}.pptx")
         _ = await asyncio.to_thread(generate_pptx, slide_content, pptx_path)
+
+        await update_progress(
+            redis, task_id, TaskStage.GENERATING_PPTX, 95,
+            sub_stage="finalizing",
+            detail="Finalizing presentation",
+        )
 
         await update_progress(redis, task_id, TaskStage.COMPLETE, 100)
 

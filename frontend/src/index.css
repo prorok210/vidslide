@@ -1,1 +1,33 @@
 @import "tailwindcss";
+
+@utility glass-card {
+  @apply backdrop-blur-xl bg-white/10 border border-white/20 rounded-2xl shadow-xl;
+}
+
+@utility glass-card-light {
+  @apply backdrop-blur-md bg-white/5 border border-white/10 rounded-xl;
+}
+
+@keyframes float {
+  0%, 100% {
+    transform: translateY(0px);
+  }
+  50% {
+    transform: translateY(-20px);
+  }
+}
+
+.animate-float {
+  animation: float 6s ease-in-out infinite;
+}
+
+@keyframes fadeInUp {
+  from {
+    opacity: 0;
+    transform: translateY(10px) scale(0.95);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0) scale(1);
+  }
+}

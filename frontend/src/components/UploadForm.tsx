@@ -1,5 +1,6 @@
-import { useState, useRef } from 'react';
-import { uploadFile, submitYoutubeUrl } from '../api/client';
+import { useState, useRef, useEffect } from 'react';
+import { uploadFile, submitYoutubeUrl, uploadCookies, getCookiesStatus } from '../api/client';
+import { ThemeSelector } from './ThemeSelector';
 
 const MAX_FILE_SIZE = 500 * 1024 * 1024; // 500MB
 const ACCEPTED_EXTENSIONS = '.mp4,.webm,.mkv,.avi,.mov';
@@ -16,7 +17,20 @@ export function UploadForm({ onTaskCreated }: UploadFormProps) {
   const [selectedFile, setSelectedFile] = useState<File | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [isSubmitting, setIsSubmitting] = useState(false);
+  const [selectedTheme, setSelectedTheme] = useState('corporate');
   const fileInputRef = useRef<HTMLInputElement>(null);
+
+  // Cookies state
+  const [cookiesExpanded, setCookiesExpanded] = useState(false);
+  const [cookiesActive, setCookiesActive] = useState(false);
+  const [cookiesFile, setCookiesFile] = useState<File | null>(null);
+  const [cookiesUploading, setCookiesUploading] = useState(false);
+  const [cookiesMessage, setCookiesMessage] = useState<string | null>(null);
+  const cookiesInputRef = useRef<HTMLInputElement>(null);
+
+  useEffect(() => {
+    getCookiesStatus().then(s => setCookiesActive(s.active)).catch(() => {});
+  }, []);
 
   function handleFileChange(e: React.ChangeEvent<HTMLInputElement>) {
     setError(null);
@@ -34,6 +48,23 @@ export function UploadForm({ onTaskCreated }: UploadFormProps) {
     setSelectedFile(file);
   }
 
+  async function handleCookiesUpload() {
+    if (!cookiesFile) return;
+    setCookiesUploading(true);
+    setCookiesMessage(null);
+    try {
+      await uploadCookies(cookiesFile);
+      setCookiesActive(true);
+      setCookiesMessage('Cookies loaded successfully.');
+      setCookiesFile(null);
+      if (cookiesInputRef.current) cookiesInputRef.current.value = '';
+    } catch (err) {
+      setCookiesMessage(err instanceof Error ? err.message : 'Failed to upload cookies.');
+    } finally {
+      setCookiesUploading(false);
+    }
+  }
+
   async function handleSubmit(e: React.FormEvent) {
     e.preventDefault();
     setError(null);
@@ -45,7 +76,7 @@ export function UploadForm({ onTaskCreated }: UploadFormProps) {
       }
       setIsSubmitting(true);
       try {
-        const response = await uploadFile(selectedFile);
+        const response = await uploadFile(selectedFile, selectedTheme);
         onTaskCreated(response.task_id);
       } catch (err) {
         setError(err instanceof Error ? err.message : 'Upload failed.');
@@ -60,7 +91,7 @@ export function UploadForm({ onTaskCreated }: UploadFormProps) {
       }
       setIsSubmitting(true);
       try {
-        const response = await submitYoutubeUrl(trimmed);
+        const response = await submitYoutubeUrl(trimmed, selectedTheme);
         onTaskCreated(response.task_id);
       } catch (err) {
         setError(err instanceof Error ? err.message : 'Submission failed.');
@@ -79,16 +110,16 @@ export function UploadForm({ onTaskCreated }: UploadFormProps) {
   }
 
   return (
-    <div className="bg-white rounded-2xl shadow-sm border border-gray-200 p-8 max-w-lg mx-auto">
+    <div className="glass-card p-8 max-w-lg mx-auto">
       {/* Mode Tabs */}
-      <div className="flex rounded-lg bg-gray-100 p-1 mb-6">
+      <div className="flex rounded-lg bg-white/5 p-1 mb-6">
         <button
           type="button"
           onClick={() => switchMode('file')}
           className={`flex-1 py-2 text-sm font-medium rounded-md transition-colors ${
             mode === 'file'
-              ? 'bg-white text-gray-900 shadow-sm'
-              : 'text-gray-500 hover:text-gray-700'
+              ? 'bg-white/20 text-white shadow-sm'
+              : 'text-white/50 hover:text-white/70'
           }`}
         >
           Upload File
@@ -98,20 +129,23 @@ export function UploadForm({ onTaskCreated }: UploadFormProps) {
           onClick={() => switchMode('url')}
           className={`flex-1 py-2 text-sm font-medium rounded-md transition-colors ${
             mode === 'url'
-              ? 'bg-white text-gray-900 shadow-sm'
-              : 'text-gray-500 hover:text-gray-700'
+              ? 'bg-white/20 text-white shadow-sm'
+              : 'text-white/50 hover:text-white/70'
           }`}
         >
           YouTube URL
         </button>
       </div>
 
+      {/* Theme Selector */}
+      <ThemeSelector selectedTheme={selectedTheme} onThemeChange={setSelectedTheme} />
+
       <form onSubmit={handleSubmit}>
         {mode === 'file' ? (
           <div className="mb-6">
             <label
               htmlFor="video-upload"
-              className="block text-sm font-medium text-gray-700 mb-2"
+              className="block text-sm font-medium text-white/80 mb-2"
             >
               Video File
             </label>
@@ -121,22 +155,22 @@ export function UploadForm({ onTaskCreated }: UploadFormProps) {
               type="file"
               accept={ACCEPTED_EXTENSIONS}
               onChange={handleFileChange}
-              className="block w-full text-sm text-gray-500 file:mr-4 file:py-2 file:px-4 file:rounded-lg file:border-0 file:text-sm file:font-medium file:bg-indigo-50 file:text-indigo-700 hover:file:bg-indigo-100 cursor-pointer"
+              className="block w-full text-sm text-white/60 file:mr-4 file:py-2 file:px-4 file:rounded-lg file:border-0 file:text-sm file:font-medium file:bg-white/20 file:text-white hover:file:bg-white/30 cursor-pointer"
             />
-            <p className="mt-1.5 text-xs text-gray-400">
+            <p className="mt-1.5 text-xs text-white/40">
               MP4, WebM, MKV, AVI, MOV — up to 500MB
             </p>
             {selectedFile && (
-              <p className="mt-2 text-sm text-gray-600">
+              <p className="mt-2 text-sm text-white/60">
                 Selected: {selectedFile.name} ({(selectedFile.size / 1024 / 1024).toFixed(1)}MB)
               </p>
             )}
           </div>
         ) : (
-          <div className="mb-6">
+          <div className="mb-4">
             <label
               htmlFor="youtube-url"
-              className="block text-sm font-medium text-gray-700 mb-2"
+              className="block text-sm font-medium text-white/80 mb-2"
             >
               YouTube URL
             </label>
@@ -149,19 +183,74 @@ export function UploadForm({ onTaskCreated }: UploadFormProps) {
                 setError(null);
               }}
               placeholder="https://youtube.com/watch?v=..."
-              className="block w-full rounded-lg border border-gray-300 px-4 py-2.5 text-sm text-gray-900 placeholder-gray-400 focus:border-indigo-500 focus:ring-2 focus:ring-indigo-500/20 focus:outline-none transition-colors"
+              className="block w-full rounded-lg border bg-white/5 border-white/20 px-4 py-2.5 text-sm text-white placeholder-white/40 focus:border-purple-400 focus:ring-2 focus:ring-purple-400/20 focus:outline-none transition-colors"
             />
+
+            {/* YouTube Cookies collapsible section */}
+            <div className="mt-3">
+              <button
+                type="button"
+                onClick={() => setCookiesExpanded(v => !v)}
+                className="flex items-center gap-1.5 text-xs text-white/50 hover:text-white/70 transition-colors"
+              >
+                <svg
+                  className={`w-3 h-3 transition-transform ${cookiesExpanded ? 'rotate-90' : ''}`}
+                  fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth={2.5}
+                >
+                  <path strokeLinecap="round" strokeLinejoin="round" d="M9 5l7 7-7 7" />
+                </svg>
+                YouTube cookies
+                {cookiesActive && (
+                  <span className="ml-1 inline-flex items-center gap-1 text-emerald-400">
+                    <span className="w-1.5 h-1.5 rounded-full bg-emerald-400 inline-block" />
+                    active
+                  </span>
+                )}
+              </button>
+
+              {cookiesExpanded && (
+                <div className="mt-2 p-3 rounded-lg bg-white/5 border border-white/10">
+                  <p className="text-xs text-white/50 mb-2 leading-relaxed">
+                    Some videos require a YouTube login. Export your cookies with the{' '}
+                    <span className="text-white/70 font-medium">Get cookies.txt LOCALLY</span>{' '}
+                    browser extension and upload the file here.
+                  </p>
+                  <div className="flex items-center gap-2">
+                    <input
+                      ref={cookiesInputRef}
+                      type="file"
+                      accept=".txt"
+                      onChange={e => setCookiesFile(e.target.files?.[0] ?? null)}
+                      className="flex-1 text-xs text-white/50 file:mr-2 file:py-1 file:px-2.5 file:rounded file:border-0 file:text-xs file:bg-white/15 file:text-white hover:file:bg-white/25 cursor-pointer"
+                    />
+                    <button
+                      type="button"
+                      disabled={!cookiesFile || cookiesUploading}
+                      onClick={handleCookiesUpload}
+                      className="shrink-0 px-3 py-1.5 text-xs font-medium rounded bg-white/15 text-white hover:bg-white/25 disabled:opacity-40 disabled:cursor-not-allowed transition-colors"
+                    >
+                      {cookiesUploading ? 'Uploading…' : 'Upload'}
+                    </button>
+                  </div>
+                  {cookiesMessage && (
+                    <p className={`mt-1.5 text-xs ${cookiesMessage.includes('success') ? 'text-emerald-400' : 'text-red-400'}`}>
+                      {cookiesMessage}
+                    </p>
+                  )}
+                </div>
+              )}
+            </div>
           </div>
         )}
 
         {error && (
-          <p className="mb-4 text-sm text-red-600">{error}</p>
+          <p className="mb-4 text-sm text-red-400">{error}</p>
         )}
 
         <button
           type="submit"
           disabled={isSubmitting}
-          className="w-full rounded-lg bg-indigo-600 px-4 py-2.5 text-sm font-medium text-white hover:bg-indigo-700 focus:outline-none focus:ring-2 focus:ring-indigo-500/20 disabled:opacity-50 disabled:cursor-not-allowed transition-colors"
+          className="w-full rounded-lg bg-gradient-to-r from-purple-500 to-indigo-500 px-4 py-2.5 text-sm font-medium text-white hover:from-purple-600 hover:to-indigo-600 focus:outline-none focus:ring-2 focus:ring-purple-500/20 disabled:opacity-50 disabled:cursor-not-allowed transition-colors mt-2"
         >
           {isSubmitting ? (
             <span className="flex items-center justify-center gap-2">

@@ -15,6 +15,11 @@ class Settings(BaseSettings):
     max_upload_size_mb: int = 500
     whisper_chunk_size_mb: int = 24
     allowed_origins: list[str] = ["http://localhost:5173", "http://localhost:3000"]
+    unsplash_access_key: str = ""
+    cookies_file: str = "/data/cookies.txt"  # Path to Netscape cookies file for yt-dlp
+    bgutil_url: str = "http://bgutil-provider:4416"  # bgutil POT provider HTTP server URL
+    session_cookie_name: str = "vidslide_session"
+    session_max_tasks: int = 5
 
     model_config = {"env_prefix": "VIDSLIDE_", "env_file": ".env"}
 

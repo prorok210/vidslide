@@ -17,12 +17,22 @@ class TaskStage(StrEnum):
     FAILED = "FAILED"
 
 
+class PresentationTheme(StrEnum):
+    CORPORATE = "corporate"
+    CREATIVE = "creative"
+    MINIMAL = "minimal"
+    DARK = "dark"
+    ACADEMIC = "academic"
+
+
 class UploadResponse(BaseModel):
     task_id: str
+    theme: str = "corporate"
 
 
 class YouTubeRequest(BaseModel):
     url: str
+    theme: str = "corporate"
 
 
 class TaskResult(BaseModel):
@@ -38,6 +48,8 @@ class TaskStatusResponse(BaseModel):
     stage: str = "PENDING"
     error: str | None = None
     result: TaskResult | None = None
+    sub_stage: str | None = None
+    detail: str | None = None
 
 
 class HealthResponse(BaseModel):
@@ -48,12 +60,16 @@ class HealthResponse(BaseModel):
 class Slide:
     title: str
     bullet_points: list[str] = field(default_factory=list)
+    image_url: str | None = None
+    image_bytes: bytes | None = None
+    notes: str | None = None
 
 
 @dataclass
 class SlideContent:
     title: str
     slides: list[Slide] = field(default_factory=list)
+    theme: str = "corporate"
 
 
 @dataclass
@@ -68,3 +84,8 @@ class TranscriptionResult:
     text: str
     segments: list[dict] = field(default_factory=list)
     duration: float = 0.0
+
+
+class SessionData(BaseModel):
+    task_ids: list[str]
+    ip: str

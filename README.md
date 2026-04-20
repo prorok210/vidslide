@@ -4,12 +4,15 @@ Transform videos into presentations and summaries. Upload a video file or paste 
 
 ## Features
 
-- **Video Upload**: Upload `.mp4`, `.webm`, `.mkv`, `.avi`, `.mov` files (up to 500 MB)
-- **YouTube URL**: Paste any YouTube link for automatic download and processing
-- **Speech Transcription**: Google Gemini multimodal audio input with chunked processing for long videos
-- **AI Summarization**: Gemini generates executive summaries and structured slide content
-- **PPTX Generation**: Automatic presentation creation with title slide, content slides, and bullet points
-- **Real-time Progress**: Live progress tracking through the processing pipeline
+- 🎥 **YouTube URL or file upload** — `.mp4`, `.webm`, `.mkv`, `.avi`, `.mov` (up to 500 MB)
+- 📝 **Speech Transcription** — Google Gemini multimodal audio input with chunked processing
+- 🤖 **AI Summarization** — Executive summary and structured slide content via Gemini
+- 🎨 **5 PPTX presentation themes** — Corporate, Creative, Minimal, Dark, Academic
+- 🖼️ **Auto slide images via Unsplash API** — Optional; disabled without API key
+- 💎 **Glassmorphism UI design** — Translucent glass-card components on animated gradient background
+- 🔄 **Session persistence** — Resume tasks after page refresh via cookie-backed sessions
+- 📊 **Detailed progress tracking** — Sub-stage and detail fields for granular progress display
+- 📝 **Executive summary + full transcript** — Both included in results
 
 ## Architecture
 
@@ -65,11 +68,23 @@ cd vidslide
 # Set your Gemini API key
 export GEMINI_API_KEY=your-gemini-api-key-here
 
+# (Optional) Set Unsplash API key for slide images
+export VIDSLIDE_UNSPLASH_ACCESS_KEY=your-unsplash-access-key
+
 # Start all services
 docker compose up --build
 
 # Open http://localhost in your browser
 ```
+
+### Usage
+
+1. Open the app and paste a YouTube URL or upload a video file.
+2. Select a **presentation theme** (Corporate, Creative, Minimal, Dark, Academic) from the theme picker.
+3. Submit — the app creates a session and begins processing.
+4. Monitor real-time progress with sub-stage detail.
+5. Download the generated PPTX when complete.
+6. **Refresh the page** — the session cookie automatically resumes any active task.
 
 ### Local Development
 
@@ -123,25 +138,32 @@ pytest --cov=app          # With coverage
 pytest tests/test_audio.py  # Single test file
 ```
 
-## Environment Variables
+## Configuration
 
-| Variable | Default | Description |
-|----------|---------|-------------|
-| `VIDSLIDE_GEMINI_API_KEY` | *(required)* | Google Gemini API key for transcription and summarization |
-| `VIDSLIDE_REDIS_URL` | `redis://redis:6379/0` | Redis connection URL |
-| `VIDSLIDE_UPLOAD_DIR` | `/tmp/vidslide/uploads` | Directory for uploaded/downloaded videos |
-| `VIDSLIDE_OUTPUT_DIR` | `/tmp/vidslide/outputs` | Directory for generated PPTX files |
-| `VIDSLIDE_MAX_VIDEO_DURATION_MINUTES` | `60` | Maximum video duration in minutes |
-| `VIDSLIDE_MAX_UPLOAD_SIZE_MB` | `500` | Maximum upload file size in MB |
+| Variable | Required | Default | Description |
+|---|---|---|---|
+| `VIDSLIDE_GEMINI_API_KEY` | Yes | — | Google Gemini API key |
+| `VIDSLIDE_GEMINI_MODEL` | No | `gemini-2.5-flash` | Gemini model name |
+| `VIDSLIDE_REDIS_URL` | No | `redis://localhost:6379/0` | Redis connection URL |
+| `VIDSLIDE_UPLOAD_DIR` | No | `/tmp/vidslide/uploads` | Directory for uploaded/downloaded videos |
+| `VIDSLIDE_OUTPUT_DIR` | No | `/tmp/vidslide/outputs` | Directory for generated PPTX files |
+| `VIDSLIDE_MAX_VIDEO_DURATION_MINUTES` | No | `60` | Maximum video duration in minutes |
+| `VIDSLIDE_MAX_UPLOAD_SIZE_MB` | No | `500` | Maximum upload file size in MB |
+| `VIDSLIDE_UNSPLASH_ACCESS_KEY` | No | *(empty)* | Unsplash API key for slide images |
+| `VIDSLIDE_SESSION_COOKIE_NAME` | No | `vidslide_session` | Cookie name for session tracking |
+| `VIDSLIDE_SESSION_MAX_TASKS` | No | `5` | Max tasks tracked per session |
+
+> **Unsplash API key is optional.** Without it, presentations are generated without slide images.
 
 ## API Endpoints
 
 | Method | Path | Description |
 |--------|------|-------------|
 | `GET` | `/api/health` | Health check |
-| `POST` | `/api/tasks/upload` | Upload video file (multipart) → `{ task_id }` |
-| `POST` | `/api/tasks/youtube` | Submit YouTube URL → `{ task_id }` |
-| `GET` | `/api/tasks/{id}/status` | Poll task progress and status |
+| `POST` | `/api/tasks/upload` | Upload video file (multipart); `?theme=<name>` param → `{ task_id }` |
+| `POST` | `/api/tasks/youtube` | Submit YouTube URL with optional `theme` field → `{ task_id }` |
+| `GET` | `/api/tasks/session` | List all tasks in current session (cookie-identified) |
+| `GET` | `/api/tasks/{id}/status` | Poll task progress (`stage`, `sub_stage`, `detail`, `progress`) |
 | `GET` | `/api/tasks/{id}/download` | Download generated PPTX file |
 
 ## Project Structure
@@ -158,13 +180,15 @@ vidslide/
 │   │   ├── models.py            # Pydantic models + dataclasses
 │   │   ├── worker.py            # arq worker settings
 │   │   ├── api/
-│   │   │   └── routes.py        # REST endpoints
+│   │   │   └── routes.py        # REST endpoints + session middleware
 │   │   ├── services/
 │   │   │   ├── youtube.py       # YouTube URL validation + download
 │   │   │   ├── audio.py         # Audio extraction + chunking
 │   │   │   ├── transcription.py # Gemini multimodal transcription
 │   │   │   ├── summarizer.py    # Gemini summarization + slide gen
-│   │   │   └── pptx_gen.py      # PPTX file generation
+│   │   │   ├── pptx_gen.py      # PPTX file generation (theme-aware)
+│   │   │   ├── themes.py        # ThemeConfig dataclass + 5 presets
+│   │   │   └── unsplash.py      # Unsplash API client + fetch_slide_images
 │   │   └── tasks/
 │   │       └── pipeline.py      # Processing pipeline orchestration
 │   └── tests/                   # 63 tests across 7 test files
@@ -179,23 +203,25 @@ vidslide/
 │       ├── api/
 │       │   └── client.ts        # Typed API client (fetch)
 │       ├── hooks/
-│       │   └── useTaskStatus.ts # Polling hook (2s interval)
+│       │   ├── useTaskStatus.ts # Polling hook (2s interval)
+│       │   └── useSession.ts    # Session auto-resume hook
 │       └── components/
 │           ├── UploadForm.tsx    # File upload + YouTube URL input
-│           ├── ProgressTracker.tsx # Real-time progress display
+│           ├── ThemeSelector.tsx # Presentation theme picker
+│           ├── ProgressTracker.tsx # Real-time progress with sub-stages
 │           └── ResultView.tsx   # Summary + download + transcript
 └── AGENTS.md
 ```
 
-## Limitations (MVP)
+## Limitations
 
 - No user authentication
 - No persistent database (Redis only, 24h TTL on results)
 - YouTube URLs only (no Vimeo, Dailymotion, etc.)
-- Text-only slides (no images or charts)
 - No SSE/WebSocket — frontend polls every 2 seconds
 - HTTP only (no SSL/TLS)
 - Maximum 60 minute videos
+- Unsplash free tier: 50 image requests/hour per access key
 
 ## License
 

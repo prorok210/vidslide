@@ -7,6 +7,7 @@
 
 export interface UploadResponse {
   task_id: string;
+  theme: string;
 }
 
 export interface TaskResult {
@@ -22,6 +23,8 @@ export interface TaskStatusResponse {
   stage: string;
   error: string | null;
   result: TaskResult | null;
+  sub_stage: string | null;
+  detail: string | null;
 }
 
 // ============================================================================
@@ -31,16 +34,18 @@ export interface TaskStatusResponse {
 /**
  * Upload a video file to the backend
  * @param file - Video file to upload
- * @returns Promise containing task_id
+ * @param theme - Presentation theme (default: 'corporate')
+ * @returns Promise containing task_id and theme
  * @throws Error if upload fails
  */
-export async function uploadFile(file: File): Promise<UploadResponse> {
+export async function uploadFile(file: File, theme: string = 'corporate'): Promise<UploadResponse> {
   const formData = new FormData();
   formData.append('file', file);
 
-  const response = await fetch('/api/tasks/upload', {
+  const response = await fetch(`/api/tasks/upload?theme=${encodeURIComponent(theme)}`, {
     method: 'POST',
     body: formData,
+    credentials: 'include',
     // Note: Do NOT set Content-Type header - browser will set multipart boundary
   });
 
@@ -56,16 +61,18 @@ export async function uploadFile(file: File): Promise<UploadResponse> {
 /**
  * Submit a YouTube URL for processing
  * @param url - YouTube URL to process
- * @returns Promise containing task_id
+ * @param theme - Presentation theme (default: 'corporate')
+ * @returns Promise containing task_id and theme
  * @throws Error if submission fails
  */
-export async function submitYoutubeUrl(url: string): Promise<UploadResponse> {
+export async function submitYoutubeUrl(url: string, theme: string = 'corporate'): Promise<UploadResponse> {
   const response = await fetch('/api/tasks/youtube', {
     method: 'POST',
     headers: {
       'Content-Type': 'application/json',
     },
-    body: JSON.stringify({ url }),
+    body: JSON.stringify({ url, theme }),
+    credentials: 'include',
   });
 
   if (!response.ok) {
@@ -86,6 +93,7 @@ export async function submitYoutubeUrl(url: string): Promise<UploadResponse> {
 export async function getTaskStatus(taskId: string): Promise<TaskStatusResponse> {
   const response = await fetch(`/api/tasks/${taskId}/status`, {
     method: 'GET',
+    credentials: 'include',
   });
 
   if (!response.ok) {
@@ -104,4 +112,56 @@ export async function getTaskStatus(taskId: string): Promise<TaskStatusResponse>
  */
 export function getDownloadUrl(taskId: string): string {
   return `/api/tasks/${taskId}/download`;
+}
+
+/**
+ * Upload a YouTube cookies.txt file (Netscape format)
+ * @param file - cookies.txt exported from browser
+ * @returns Promise with status confirmation
+ * @throws Error if upload fails
+ */
+export async function uploadCookies(file: File): Promise<{ status: string }> {
+  const formData = new FormData();
+  formData.append('file', file);
+
+  const response = await fetch('/api/cookies', {
+    method: 'POST',
+    body: formData,
+    credentials: 'include',
+  });
+
+  if (!response.ok) {
+    const errorText = await response.text();
+    throw new Error(`Cookies upload failed: ${response.status} ${errorText}`);
+  }
+
+  return (await response.json()) as { status: string };
+}
+
+/**
+ * Check if a cookies file is currently active on the server
+ */
+export async function getCookiesStatus(): Promise<{ active: boolean; size_bytes?: number }> {
+  const response = await fetch('/api/cookies/status', { credentials: 'include' });
+  if (!response.ok) return { active: false };
+  return (await response.json()) as { active: boolean; size_bytes?: number };
+}
+
+/**
+ * Get all tasks from the current session
+ * @returns Promise containing array of session task statuses
+ * @throws Error if request fails
+ */
+export async function getSessionTasks(): Promise<TaskStatusResponse[]> {
+  const response = await fetch('/api/tasks/session', {
+    method: 'GET',
+    credentials: 'include',
+  });
+
+  if (!response.ok) {
+    return [];
+  }
+
+  const data = (await response.json()) as TaskStatusResponse[];
+  return data;
 }

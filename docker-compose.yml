@@ -10,7 +10,7 @@ services:
       retries: 5
     restart: unless-stopped
 
-  api:
+  backend:
     build:
       context: ./backend
     ports:
@@ -19,14 +19,20 @@ services:
       redis:
         condition: service_healthy
     env_file:
-      - .env.local
+      - path: .env.local
+        required: false
     environment:
       VIDSLIDE_REDIS_URL: redis://redis:6379/0
       VIDSLIDE_UPLOAD_DIR: /data/uploads
       VIDSLIDE_OUTPUT_DIR: /data/outputs
+      VIDSLIDE_COOKIES_FILE: /data/cookies.txt
       VIDSLIDE_ALLOWED_ORIGINS: '["http://localhost","http://localhost:80"]'
     volumes:
       - vidslide-data:/data
+    restart: unless-stopped
+
+  bgutil-provider:
+    image: brainicism/bgutil-ytdlp-pot-provider:latest
     restart: unless-stopped
 
   worker:
@@ -36,12 +42,16 @@ services:
     depends_on:
       redis:
         condition: service_healthy
+      bgutil-provider:
+        condition: service_started
     env_file:
-      - .env.local
+      - path: .env.local
+        required: false
     environment:
       VIDSLIDE_REDIS_URL: redis://redis:6379/0
       VIDSLIDE_UPLOAD_DIR: /data/uploads
       VIDSLIDE_OUTPUT_DIR: /data/outputs
+      VIDSLIDE_COOKIES_FILE: /data/cookies.txt
       VIDSLIDE_ALLOWED_ORIGINS: '["http://localhost","http://localhost:80"]'
     volumes:
       - vidslide-data:/data
@@ -53,7 +63,7 @@ services:
     ports:
       - "8008:80"
     depends_on:
-      - api
+      - backend
     restart: unless-stopped
 
 volumes:

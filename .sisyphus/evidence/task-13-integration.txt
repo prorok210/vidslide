@@ -1,0 +1,204 @@
+Task 13 Integration Verification Evidence
+Timestamp: 2026-03-15T02:13:14+03:00
+Worktree: /home/vladislav/projects/vidslide-ux-overhaul
+Branch (context): feat/ux-overhaul
+
+==================================================
+1) Backend Full Test Suite
+==================================================
+Command:
+  cd /home/vladislav/projects/vidslide-ux-overhaul/backend && .venv/bin/pytest -v --tb=short 2>&1
+
+Output:
+  zsh:1: no such file or directory: .venv/bin/pytest
+
+Result: FAIL (blocked by missing backend virtualenv executable)
+Assertion status:
+  - 140+ tests pass: NOT VERIFIED (command could not execute)
+  - 0 failures: NOT VERIFIED
+
+Additional checks for blocker:
+Command:
+  cd /home/vladislav/projects/vidslide-ux-overhaul/backend && ls -la
+Output:
+  total 28
+  drwxr-xr-x 5 vladislav vladislav 4096 Mar 15 01:51 .
+  drwxr-xr-x 5 vladislav vladislav 4096 Mar 15 01:51 ..
+  drwxr-xr-x 6 vladislav vladislav 4096 Mar 15 01:36 app
+  -rw-r--r-- 1 vladislav vladislav  378 Mar 15 01:30 Dockerfile
+  -rw-r--r-- 1 vladislav vladislav  961 Mar 15 01:51 pyproject.toml
+  drwxr-xr-x 3 vladislav vladislav 4096 Mar 15 01:36 .pytest_cache
+  drwxr-xr-x 3 vladislav vladislav 4096 Mar 15 01:40 tests
+
+Command:
+  cd /home/vladislav/projects/vidslide-ux-overhaul/backend && python -m pytest --version 2>&1
+Output:
+  /usr/bin/python: No module named pytest
+
+==================================================
+2) Frontend Build Verification
+==================================================
+Command:
+  cd /home/vladislav/projects/vidslide-ux-overhaul/frontend && npm run build 2>&1
+
+Output:
+  > frontend@0.0.0 build
+  > tsc -b && vite build
+
+  vite v8.0.0 building client environment for production...
+  transforming...✓ 23 modules transformed.
+  rendering chunks...
+  computing gzip size...
+  dist/index.html                   0.45 kB │ gzip:  0.29 kB
+  dist/assets/index-BhOq7Thy.css   28.63 kB │ gzip:  5.45 kB
+  dist/assets/index-DCo1ueLs.js   204.80 kB │ gzip: 64.31 kB
+
+  ✓ built in 118ms
+
+Dist verification:
+Command:
+  cd /home/vladislav/projects/vidslide-ux-overhaul/frontend && ls -la dist
+Output:
+  total 36
+  drwxr-xr-x 3 vladislav vladislav 4096 Mar 15 02:12 .
+  drwxr-xr-x 7 vladislav vladislav 4096 Mar 15 01:36 ..
+  drwxr-xr-x 2 vladislav vladislav 4096 Mar 15 02:12 assets
+  -rw-r--r-- 1 vladislav vladislav 9522 Mar 15 02:12 favicon.svg
+  -rw-r--r-- 1 vladislav vladislav 5031 Mar 15 02:12 icons.svg
+  -rw-r--r-- 1 vladislav vladislav  458 Mar 15 02:12 index.html
+
+Result: PASS
+
+==================================================
+3) TypeScript Strict Check
+==================================================
+Command:
+  cd /home/vladislav/projects/vidslide-ux-overhaul/frontend && npx tsc --noEmit 2>&1
+
+Output:
+  (no output)
+
+Result: PASS (exit code 0)
+
+==================================================
+4) Docker Compose Validation
+==================================================
+Initial command:
+  cd /home/vladislav/projects/vidslide-ux-overhaul && docker compose config --quiet 2>&1
+
+Initial output:
+  env file /home/vladislav/projects/vidslide-ux-overhaul/.env.local not found: stat /home/vladislav/projects/vidslide-ux-overhaul/.env.local: no such file or directory
+
+Bug found and fixed:
+  - docker-compose service name mismatch with expected stack naming: `api` -> `backend`
+  - strict env_file requirement caused validation failure when .env.local is absent
+  - frontend dependency updated: `depends_on: backend`
+  - made env_file optional for backend and worker:
+      env_file:
+        - path: .env.local
+          required: false
+
+Post-fix validation command:
+  cd /home/vladislav/projects/vidslide-ux-overhaul && docker compose config --quiet 2>&1
+Post-fix output:
+  (no output)
+
+Post-fix expanded config command:
+  cd /home/vladislav/projects/vidslide-ux-overhaul && docker compose config 2>&1
+
+Post-fix expanded config output (excerpt):
+  services:
+    backend:
+    frontend:
+    redis:
+    worker:
+
+Result: PASS
+Assertions:
+  - exit code 0: PASS
+  - services backend/frontend/redis/worker exist: PASS
+  - env_file .env.local configured: PASS (optional)
+
+==================================================
+5) API Contract Verification via Existing Tests
+==================================================
+Verified in backend/tests/test_routes.py and backend/tests/test_session.py:
+
+test_routes.py evidence:
+  - POST /api/tasks/youtube with theme accepted:
+    - test_youtube_valid_url_enqueues_job (lines 101-124)
+    - test_youtube_with_theme_parameter_includes_theme_in_response (lines 267-283)
+  - Status includes sub_stage and detail:
+    - test_task_status_from_progress_key (lines 136-168)
+    - test_task_status_returns_sub_stage_and_detail_fields (lines 303-330)
+
+test_session.py evidence:
+  - GET /api/tasks/session returns list:
+    - test_session_endpoint_returns_tasks (lines 90-115)
+    - test_get_tasks_session_returns_task_statuses (lines 216-239)
+
+Execution status:
+  - Presence/Coverage: PASS
+  - Runtime pass state in this run: NOT VERIFIED (backend pytest blocked by missing .venv/bin/pytest)
+
+==================================================
+6) Cross-Component Integration Verification
+==================================================
+Theme flow chain verified:
+  1. API accepts theme:
+     - upload_task(..., theme: str = "corporate") in backend/app/api/routes.py (line 63)
+     - youtube_task payload theme via YouTubeRequest in backend/app/api/routes.py (lines 97-121)
+  2. Theme passed to pipeline:
+     - enqueue_job(..., theme=theme/payload.theme) in routes.py (lines 76-83, 103-110)
+  3. Pipeline forwards theme to content/generator:
+     - process_video(..., theme: str = "corporate") in backend/app/tasks/pipeline.py (line 57)
+     - slide_content.theme = theme (line 94)
+     - generate_pptx(slide_content, pptx_path) (line 105)
+  4. PPTX generator uses ThemeConfig:
+     - get_theme + ThemeConfig usage in backend/app/services/pptx_gen.py (lines 8, 79-83)
+     - Theme definitions in backend/app/services/themes.py (ThemeConfig + presets)
+
+Session cookie flow chain verified:
+  1. Session middleware sets/refreshes cookie:
+     - SessionMiddleware in backend/app/main.py (lines 27-54)
+  2. Routes add task_id to session store:
+     - _add_task_to_session() in backend/app/api/routes.py (lines 38-55)
+     - called by upload_task/youtube_task (lines 85-93, 112-120)
+  3. Session endpoint returns task list:
+     - GET /tasks/session in backend/app/api/routes.py (lines 174-222)
+  4. Frontend consumes session endpoint and auto-resumes:
+     - getSessionTasks() with credentials include in frontend/src/api/client.ts (lines 122-126)
+     - useSession hook selects active task in frontend/src/hooks/useSession.ts (lines 31-33)
+     - App.tsx resumes processing when activeTask exists (lines 22-25)
+
+Result: PASS (integration chain intact in code)
+
+==================================================
+7) Diagnostics / Verification Meta
+==================================================
+LSP diagnostics on changed file (docker-compose.yml):
+  - Could not run YAML diagnostics because yaml-language-server is not installed in environment.
+  - Error returned by LSP tool:
+    "LSP server 'yaml-ls' is configured but NOT INSTALLED. Command not found: yaml-language-server"
+
+==================================================
+Overall Summary
+==================================================
+Checks status:
+  [FAIL/BLOCKED] Backend pytest full suite (missing backend .venv executable)
+  [PASS] Frontend build
+  [PASS] dist/index.html present
+  [PASS] TypeScript strict check
+  [PASS] Docker compose validation (after fix)
+  [PASS] API contract test coverage exists in required files
+  [PASS] Cross-component integration chain verified in code
+
+Bugs found and fixed:
+  1) docker-compose service naming mismatch with expected `backend` service
+  2) docker compose validation failure when .env.local missing (made env_file optional)
+
+Files modified to fix bugs:
+  - docker-compose.yml
+
+Final outcome:
+  - Stack validation is mostly green, but backend full test-suite execution remains blocked by missing virtualenv/pytest binary at required path.
