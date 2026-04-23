@@ -30,7 +30,7 @@ class UploadResponse(BaseModel):
     theme: str = "corporate"
 
 
-class YouTubeRequest(BaseModel):
+class RutubeRequest(BaseModel):
     url: str
     theme: str = "corporate"
 

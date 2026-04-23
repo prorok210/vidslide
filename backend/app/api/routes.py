@@ -9,8 +9,8 @@ from fastapi import APIRouter, HTTPException, Request, UploadFile  # pyright: ig
 from fastapi.responses import FileResponse  # pyright: ignore[reportMissingImports]
 
 from app.config import settings
-from app.models import HealthResponse, TaskResult, TaskStatusResponse, UploadResponse, YouTubeRequest
-from app.services.youtube import validate_youtube_url
+from app.models import HealthResponse, TaskResult, TaskStatusResponse, UploadResponse, RutubeRequest
+from app.services.rutube import validate_rutube_url
 
 router = APIRouter()
 
@@ -121,16 +121,16 @@ async def upload_task(request: Request, file: UploadFile, theme: str = "corporat
     return UploadResponse(task_id=task_id, theme=theme)
 
 
-@router.post("/tasks/youtube", response_model=UploadResponse, status_code=202)
-async def youtube_task(request: Request, payload: YouTubeRequest) -> UploadResponse:
-    if not validate_youtube_url(payload.url):
-        raise HTTPException(status_code=422, detail="Invalid YouTube URL")
+@router.post("/tasks/rutube", response_model=UploadResponse, status_code=202)
+async def rutube_task(request: Request, payload: RutubeRequest) -> UploadResponse:
+    if not validate_rutube_url(payload.url):
+        raise HTTPException(status_code=422, detail="Invalid Rutube URL")
 
     task_id = str(uuid.uuid4())
     await request.app.state.redis_pool.enqueue_job(
         "process_video",
         task_id,
-        "youtube",
+        "rutube",
         payload.url,
         None,
         theme=payload.theme,

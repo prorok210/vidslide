@@ -12,7 +12,7 @@ from app.services.audio import extract_audio
 from app.services.pptx_gen import generate_pptx
 from app.services.summarizer import generate_slide_content, generate_summary
 from app.services.transcription import transcribe_audio
-from app.services.youtube import download_youtube_video, get_video_info, get_youtube_transcript
+from app.services.rutube import download_rutube_video
 
 logger = logging.getLogger(__name__)
 
@@ -66,81 +66,45 @@ async def process_video(
     audio_path: str | None = None
 
     try:
-        if source_type == "youtube":
-            # ----------------------------------------------------------------
-            # Transcript fast-path: attempt to fetch pre-existing captions.
-            # This skips DOWNLOADING + EXTRACTING_AUDIO + TRANSCRIBING entirely
-            # for videos that already have auto-generated or manual captions.
-            # Falls back silently to the full audio pipeline when unavailable.
-            # ----------------------------------------------------------------
+        if source_type == "rutube":
             await update_progress(
-                redis, task_id, TaskStage.DOWNLOADING, 5,
-                sub_stage="checking_transcript",
-                detail="Checking for existing transcript",
+                redis, task_id, TaskStage.DOWNLOADING, 10,
+                sub_stage="connecting",
+                detail="Connecting to Rutube",
             )
-            transcription = await asyncio.to_thread(get_youtube_transcript, source)
+            await update_progress(
+                redis, task_id, TaskStage.DOWNLOADING, 15,
+                sub_stage="downloading",
+                detail="Downloading video",
+            )
+            download_result = await asyncio.to_thread(download_rutube_video, source, upload_dir)
+            video_path = download_result.video_path
+            title = title or download_result.title
 
-            if transcription is not None:
-                logger.info("Transcript fast-path succeeded, skipping audio download: task_id=%s", task_id)
-                await update_progress(
-                    redis, task_id, TaskStage.TRANSCRIBING, 30,
-                    sub_stage="complete",
-                    detail="Transcript retrieved from YouTube captions",
-                )
-                # Resolve video title via a lightweight metadata fetch
-                await update_progress(
-                    redis, task_id, TaskStage.DOWNLOADING, 10,
-                    sub_stage="fetching_metadata",
-                    detail="Fetching video metadata",
-                )
-                try:
-                    info = await asyncio.to_thread(get_video_info, source)
-                    title = title or info.get("title")
-                except Exception as meta_err:
-                    logger.warning(
-                        "Metadata fetch failed after transcript fast-path: task_id=%s, error=%s",
-                        task_id, meta_err,
-                    )
-            else:
-                # Full audio pipeline
-                await update_progress(
-                    redis, task_id, TaskStage.DOWNLOADING, 10,
-                    sub_stage="connecting",
-                    detail="Connecting to YouTube",
-                )
-                await update_progress(
-                    redis, task_id, TaskStage.DOWNLOADING, 15,
-                    sub_stage="downloading",
-                    detail="Downloading video",
-                )
-                download_result = await asyncio.to_thread(download_youtube_video, source, upload_dir)
-                video_path = download_result.video_path
-                title = title or download_result.title
+            await update_progress(
+                redis, task_id, TaskStage.EXTRACTING_AUDIO, 20,
+                sub_stage="extracting",
+                detail="Extracting audio track",
+            )
+            audio_path = str(Path(upload_dir) / f"{task_id}.mp3")
+            _ = await asyncio.to_thread(extract_audio, video_path, audio_path)
+            await update_progress(
+                redis, task_id, TaskStage.EXTRACTING_AUDIO, 25,
+                sub_stage="converting",
+                detail="Converting audio format",
+            )
 
-                await update_progress(
-                    redis, task_id, TaskStage.EXTRACTING_AUDIO, 20,
-                    sub_stage="extracting",
-                    detail="Extracting audio track",
-                )
-                audio_path = str(Path(upload_dir) / f"{task_id}.mp3")
-                _ = await asyncio.to_thread(extract_audio, video_path, audio_path)
-                await update_progress(
-                    redis, task_id, TaskStage.EXTRACTING_AUDIO, 25,
-                    sub_stage="converting",
-                    detail="Converting audio format",
-                )
-
-                await update_progress(
-                    redis, task_id, TaskStage.TRANSCRIBING, 30,
-                    sub_stage="starting",
-                    detail="Starting transcription",
-                )
-                transcription = await asyncio.to_thread(transcribe_audio, audio_path)
-                await update_progress(
-                    redis, task_id, TaskStage.TRANSCRIBING, 60,
-                    sub_stage="complete",
-                    detail="Transcription complete",
-                )
+            await update_progress(
+                redis, task_id, TaskStage.TRANSCRIBING, 30,
+                sub_stage="starting",
+                detail="Starting transcription",
+            )
+            transcription = await asyncio.to_thread(transcribe_audio, audio_path)
+            await update_progress(
+                redis, task_id, TaskStage.TRANSCRIBING, 60,
+                sub_stage="complete",
+                detail="Transcription complete",
+            )
         else:
             video_path = source
             title = title or Path(source).stem

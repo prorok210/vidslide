@@ -59,14 +59,14 @@ export async function uploadFile(file: File, theme: string = 'corporate'): Promi
 }
 
 /**
- * Submit a YouTube URL for processing
- * @param url - YouTube URL to process
+ * Submit a Rutube URL for processing
+ * @param url - Rutube URL to process
  * @param theme - Presentation theme (default: 'corporate')
  * @returns Promise containing task_id and theme
  * @throws Error if submission fails
  */
-export async function submitYoutubeUrl(url: string, theme: string = 'corporate'): Promise<UploadResponse> {
-  const response = await fetch('/api/tasks/youtube', {
+export async function submitRutubeUrl(url: string, theme: string = 'corporate'): Promise<UploadResponse> {
+  const response = await fetch('/api/tasks/rutube', {
     method: 'POST',
     headers: {
       'Content-Type': 'application/json',
@@ -77,7 +77,7 @@ export async function submitYoutubeUrl(url: string, theme: string = 'corporate')
 
   if (!response.ok) {
     const errorText = await response.text();
-    throw new Error(`YouTube submission failed: ${response.status} ${errorText}`);
+    throw new Error(`Rutube submission failed: ${response.status} ${errorText}`);
   }
 
   const data = (await response.json()) as UploadResponse;

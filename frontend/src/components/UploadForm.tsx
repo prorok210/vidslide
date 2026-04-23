@@ -1,5 +1,5 @@
 import { useState, useRef, useEffect } from 'react';
-import { uploadFile, submitYoutubeUrl, uploadCookies, getCookiesStatus } from '../api/client';
+import { uploadFile, submitRutubeUrl, uploadCookies, getCookiesStatus } from '../api/client';
 import { ThemeSelector } from './ThemeSelector';
 
 const MAX_FILE_SIZE = 500 * 1024 * 1024; // 500MB
@@ -13,7 +13,7 @@ interface UploadFormProps {
 
 export function UploadForm({ onTaskCreated }: UploadFormProps) {
   const [mode, setMode] = useState<InputMode>('file');
-  const [youtubeUrl, setYoutubeUrl] = useState('');
+  const [rutubeUrl, setRutubeUrl] = useState('');
   const [selectedFile, setSelectedFile] = useState<File | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [isSubmitting, setIsSubmitting] = useState(false);
@@ -84,14 +84,14 @@ export function UploadForm({ onTaskCreated }: UploadFormProps) {
         setIsSubmitting(false);
       }
     } else {
-      const trimmed = youtubeUrl.trim();
+      const trimmed = rutubeUrl.trim();
       if (!trimmed) {
-        setError('Please enter a YouTube URL.');
+        setError('Please enter a Rutube URL.');
         return;
       }
       setIsSubmitting(true);
       try {
-        const response = await submitYoutubeUrl(trimmed, selectedTheme);
+        const response = await submitRutubeUrl(trimmed, selectedTheme);
         onTaskCreated(response.task_id);
       } catch (err) {
         setError(err instanceof Error ? err.message : 'Submission failed.');
@@ -105,7 +105,7 @@ export function UploadForm({ onTaskCreated }: UploadFormProps) {
     setMode(newMode);
     setError(null);
     setSelectedFile(null);
-    setYoutubeUrl('');
+    setRutubeUrl('');
     if (fileInputRef.current) fileInputRef.current.value = '';
   }
 
@@ -133,7 +133,7 @@ export function UploadForm({ onTaskCreated }: UploadFormProps) {
               : 'text-white/50 hover:text-white/70'
           }`}
         >
-          YouTube URL
+          Rutube URL
         </button>
       </div>
 
@@ -169,24 +169,24 @@ export function UploadForm({ onTaskCreated }: UploadFormProps) {
         ) : (
           <div className="mb-4">
             <label
-              htmlFor="youtube-url"
+              htmlFor="rutube-url"
               className="block text-sm font-medium text-white/80 mb-2"
             >
-              YouTube URL
+              Rutube URL
             </label>
             <input
-              id="youtube-url"
+              id="rutube-url"
               type="text"
-              value={youtubeUrl}
+              value={rutubeUrl}
               onChange={(e) => {
-                setYoutubeUrl(e.target.value);
+                setRutubeUrl(e.target.value);
                 setError(null);
               }}
-              placeholder="https://youtube.com/watch?v=..."
+              placeholder="https://rutube.ru/video/..."
               className="block w-full rounded-lg border bg-white/5 border-white/20 px-4 py-2.5 text-sm text-white placeholder-white/40 focus:border-purple-400 focus:ring-2 focus:ring-purple-400/20 focus:outline-none transition-colors"
             />
 
-            {/* YouTube Cookies collapsible section */}
+            {/* Cookies collapsible section */}
             <div className="mt-3">
               <button
                 type="button"
@@ -199,7 +199,7 @@ export function UploadForm({ onTaskCreated }: UploadFormProps) {
                 >
                   <path strokeLinecap="round" strokeLinejoin="round" d="M9 5l7 7-7 7" />
                 </svg>
-                YouTube cookies
+                Rutube cookies
                 {cookiesActive && (
                   <span className="ml-1 inline-flex items-center gap-1 text-emerald-400">
                     <span className="w-1.5 h-1.5 rounded-full bg-emerald-400 inline-block" />
@@ -211,7 +211,7 @@ export function UploadForm({ onTaskCreated }: UploadFormProps) {
               {cookiesExpanded && (
                 <div className="mt-2 p-3 rounded-lg bg-white/5 border border-white/10">
                   <p className="text-xs text-white/50 mb-2 leading-relaxed">
-                    Some videos require a YouTube login. Export your cookies with the{' '}
+                    Some videos require a Rutube login. Export your cookies with the{' '}
                     <span className="text-white/70 font-medium">Get cookies.txt LOCALLY</span>{' '}
                     browser extension and upload the file here.
                   </p>
