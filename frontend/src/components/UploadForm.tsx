@@ -1,5 +1,5 @@
 import { useState, useRef, useEffect } from 'react';
-import { uploadFile, submitRutubeUrl, uploadCookies, getCookiesStatus } from '../api/client';
+import { uploadFile, submitRutubeUrl, submitYoutubeUrl, uploadCookies, getCookiesStatus } from '../api/client';
 import { ThemeSelector } from './ThemeSelector';
 
 const MAX_FILE_SIZE = 500 * 1024 * 1024; // 500MB
@@ -13,7 +13,7 @@ interface UploadFormProps {
 
 export function UploadForm({ onTaskCreated }: UploadFormProps) {
   const [mode, setMode] = useState<InputMode>('file');
-  const [rutubeUrl, setRutubeUrl] = useState('');
+  const [videoUrl, setVideoUrl] = useState('');
   const [selectedFile, setSelectedFile] = useState<File | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [isSubmitting, setIsSubmitting] = useState(false);
@@ -84,14 +84,28 @@ export function UploadForm({ onTaskCreated }: UploadFormProps) {
         setIsSubmitting(false);
       }
     } else {
-      const trimmed = rutubeUrl.trim();
+      const trimmed = videoUrl.trim();
       if (!trimmed) {
-        setError('Please enter a Rutube URL.');
+        setError('Please enter a YouTube or Rutube URL.');
         return;
       }
+      
+      const isYoutube = trimmed.includes('youtube.com') || trimmed.includes('youtu.be');
+      const isRutube = trimmed.includes('rutube.ru');
+      
+      if (!isYoutube && !isRutube) {
+        setError('Please enter a valid YouTube or Rutube URL.');
+        return;
+      }
+      
       setIsSubmitting(true);
       try {
-        const response = await submitRutubeUrl(trimmed, selectedTheme);
+        let response;
+        if (isYoutube) {
+          response = await submitYoutubeUrl(trimmed, selectedTheme);
+        } else {
+          response = await submitRutubeUrl(trimmed, selectedTheme);
+        }
         onTaskCreated(response.task_id);
       } catch (err) {
         setError(err instanceof Error ? err.message : 'Submission failed.');
@@ -105,7 +119,7 @@ export function UploadForm({ onTaskCreated }: UploadFormProps) {
     setMode(newMode);
     setError(null);
     setSelectedFile(null);
-    setRutubeUrl('');
+    setVideoUrl('');
     if (fileInputRef.current) fileInputRef.current.value = '';
   }
 
@@ -133,7 +147,7 @@ export function UploadForm({ onTaskCreated }: UploadFormProps) {
               : 'text-white/50 hover:text-white/70'
           }`}
         >
-          Rutube URL
+          Video URL
         </button>
       </div>
 
@@ -169,20 +183,20 @@ export function UploadForm({ onTaskCreated }: UploadFormProps) {
         ) : (
           <div className="mb-4">
             <label
-              htmlFor="rutube-url"
+              htmlFor="video-url"
               className="block text-sm font-medium text-white/80 mb-2"
             >
-              Rutube URL
+              YouTube / Rutube URL
             </label>
             <input
-              id="rutube-url"
+              id="video-url"
               type="text"
-              value={rutubeUrl}
+              value={videoUrl}
               onChange={(e) => {
-                setRutubeUrl(e.target.value);
+                setVideoUrl(e.target.value);
                 setError(null);
               }}
-              placeholder="https://rutube.ru/video/..."
+              placeholder="https://youtube.com/watch?v=... or https://rutube.ru/video/..."
               className="block w-full rounded-lg border bg-white/5 border-white/20 px-4 py-2.5 text-sm text-white placeholder-white/40 focus:border-purple-400 focus:ring-2 focus:ring-purple-400/20 focus:outline-none transition-colors"
             />
 
@@ -195,11 +209,11 @@ export function UploadForm({ onTaskCreated }: UploadFormProps) {
               >
                 <svg
                   className={`w-3 h-3 transition-transform ${cookiesExpanded ? 'rotate-90' : ''}`}
-                  fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth={2.5}
+                  fill="none" viewBox="0 0 24 24" strokeWidth={2.5} stroke="currentColor"
                 >
                   <path strokeLinecap="round" strokeLinejoin="round" d="M9 5l7 7-7 7" />
                 </svg>
-                Rutube cookies
+                YouTube/Rutube cookies
                 {cookiesActive && (
                   <span className="ml-1 inline-flex items-center gap-1 text-emerald-400">
                     <span className="w-1.5 h-1.5 rounded-full bg-emerald-400 inline-block" />
@@ -211,7 +225,7 @@ export function UploadForm({ onTaskCreated }: UploadFormProps) {
               {cookiesExpanded && (
                 <div className="mt-2 p-3 rounded-lg bg-white/5 border border-white/10">
                   <p className="text-xs text-white/50 mb-2 leading-relaxed">
-                    Some videos require a Rutube login. Export your cookies with the{' '}
+                    Some videos require a login. Export your cookies with the{' '}
                     <span className="text-white/70 font-medium">Get cookies.txt LOCALLY</span>{' '}
                     browser extension and upload the file here.
                   </p>

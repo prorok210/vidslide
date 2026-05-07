@@ -35,6 +35,11 @@ class RutubeRequest(BaseModel):
     theme: str = "corporate"
 
 
+class YoutubeRequest(BaseModel):
+    url: str
+    theme: str = "corporate"
+
+
 class TaskResult(BaseModel):
     summary: str
     pptx_download_url: str

@@ -85,6 +85,32 @@ export async function submitRutubeUrl(url: string, theme: string = 'corporate'):
 }
 
 /**
+ * Submit a YouTube URL for processing
+ * @param url - YouTube URL to process
+ * @param theme - Presentation theme (default: 'corporate')
+ * @returns Promise containing task_id and theme
+ * @throws Error if submission fails
+ */
+export async function submitYoutubeUrl(url: string, theme: string = 'corporate'): Promise<UploadResponse> {
+  const response = await fetch('/api/tasks/youtube', {
+    method: 'POST',
+    headers: {
+      'Content-Type': 'application/json',
+    },
+    body: JSON.stringify({ url, theme }),
+    credentials: 'include',
+  });
+
+  if (!response.ok) {
+    const errorText = await response.text();
+    throw new Error(`YouTube submission failed: ${response.status} ${errorText}`);
+  }
+
+  const data = (await response.json()) as UploadResponse;
+  return data;
+}
+
+/**
  * Get the current status of a task
  * @param taskId - The task ID to poll
  * @returns Promise containing task status and progress
