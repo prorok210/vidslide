@@ -48,7 +48,7 @@ function App() {
           VidSlide
         </h1>
         <p className="text-lg text-white/60 text-center mb-12">
-          Upload a video or paste a YouTube link — get a presentation in minutes.
+          Upload a video or paste a YouTube / Rutube link — get a presentation in minutes.
         </p>
 
         {appState === 'idle' && (

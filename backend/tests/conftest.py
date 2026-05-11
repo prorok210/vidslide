@@ -4,8 +4,7 @@ from __future__ import annotations
 
 import os
 
-# Set required env vars BEFORE any app imports trigger Settings() instantiation
-os.environ.setdefault("VIDSLIDE_GEMINI_API_KEY", "test-gemini-key")
+os.environ.setdefault("VIDSLIDE_DEEPSEEK_API_KEY", "test-deepseek-key")
 os.environ.setdefault("VIDSLIDE_REDIS_URL", "redis://localhost:6379/0")
 
 import tempfile
@@ -26,14 +25,15 @@ def fake_redis():
 
 
 @pytest.fixture
-def mock_gemini_client():
-    """Mock Google Gemini client for testing transcription and summarization."""
+def mock_deepseek_client():
+    """Mock OpenAI client for testing DeepSeek summarization."""
     client = MagicMock()
 
-    # Mock generate_content response (used by both transcription and summarization)
     response = MagicMock()
-    response.text = "This is a sample transcription from the audio file."
-    client.models.generate_content.return_value = response
+    response.choices = [
+        MagicMock(message=MagicMock(content="Mocked DeepSeek response"))
+    ]
+    client.chat.completions.create.return_value = response
 
     return client
 
@@ -101,7 +101,7 @@ def sample_transcript():
     We've covered the basic types of machine learning, the typical workflow,
     and some best practices to keep in mind as you start your journey in this
     exciting field.
-    """ * 1  # ~500 words
+    """ * 1
 
 
 @pytest.fixture
@@ -158,11 +158,9 @@ def sample_slide_content():
 def tmp_audio_file():
     """Creates a tiny valid MP3 file using pydub for testing."""
     with tempfile.NamedTemporaryFile(suffix=".mp3", delete=False) as tmp:
-        # Create 1 second of silence
         audio = AudioSegment.silent(duration=1000)
         audio.export(tmp.name, format="mp3", bitrate="64k")
         yield tmp.name
-        # Cleanup after test
         Path(tmp.name).unlink(missing_ok=True)
 
 
@@ -170,9 +168,7 @@ def tmp_audio_file():
 def tmp_video_file():
     """Creates a minimal dummy video file for testing (ffmpeg will be mocked)."""
     with tempfile.NamedTemporaryFile(suffix=".mp4", delete=False) as tmp:
-        # Write minimal bytes (ffmpeg will be mocked anyway)
         tmp.write(b"fake video data for testing")
         tmp.flush()
         yield tmp.name
-        # Cleanup after test
         Path(tmp.name).unlink(missing_ok=True)

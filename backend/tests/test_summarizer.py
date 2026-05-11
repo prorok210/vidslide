@@ -1,4 +1,4 @@
-"""Tests for summarization and slide content generation service."""
+"""Tests for DeepSeek-based summarization and slide content generation."""
 
 from __future__ import annotations
 
@@ -16,31 +16,21 @@ from app.services.summarizer import (
 )
 
 
-# ---------------------------------------------------------------------------
-# Helpers
-# ---------------------------------------------------------------------------
-
-
-def _make_gemini_response(text: str):
-    """Build a mock Gemini response with the given text string."""
+def _make_deepseek_response(text: str):
+    """Build a mock DeepSeek/OpenAI response with the given text."""
     resp = MagicMock()
-    resp.text = text
+    resp.choices = [MagicMock(message=MagicMock(content=text))]
     return resp
-
-
-# ---------------------------------------------------------------------------
-# generate_summary
-# ---------------------------------------------------------------------------
 
 
 class TestGenerateSummary:
     """Tests for generate_summary function."""
 
-    @patch("app.services.summarizer._get_client")
+    @patch("app.services.summarizer.get_client")
     def test_returns_summary_text(self, mock_get_client, sample_transcript):
         expected = "This is a concise summary of the ML tutorial."
         mock_client = MagicMock()
-        mock_client.models.generate_content.return_value = _make_gemini_response(
+        mock_client.chat.completions.create.return_value = _make_deepseek_response(
             expected,
         )
         mock_get_client.return_value = mock_client
@@ -48,38 +38,36 @@ class TestGenerateSummary:
         result = generate_summary(sample_transcript)
 
         assert result == expected
-        mock_client.models.generate_content.assert_called_once()
+        mock_client.chat.completions.create.assert_called_once()
 
-    @patch("app.services.summarizer._get_client")
-    def test_empty_content_returns_empty_string(self, mock_get_client):
-        """When Gemini returns None text, result is empty string."""
+    @patch("app.services.summarizer.get_client")
+    def test_none_content_returns_empty_string(self, mock_get_client):
+        """When DeepSeek returns None content, result is empty string."""
         mock_client = MagicMock()
         resp = MagicMock()
-        resp.text = None
-        mock_client.models.generate_content.return_value = resp
+        resp.choices = [MagicMock(message=MagicMock(content=None))]
+        mock_client.chat.completions.create.return_value = resp
         mock_get_client.return_value = mock_client
 
         result = generate_summary("Some transcript")
 
-        # The code does `response.text or ""`
         assert result == ""
 
-    @patch("app.services.summarizer._get_client")
+    @patch("app.services.summarizer.get_client")
     def test_retry_on_transient_failure(self, mock_get_client):
         """Retries on transient API errors."""
         mock_client = MagicMock()
-        mock_client.models.generate_content.side_effect = [
+        mock_client.chat.completions.create.side_effect = [
             Exception("rate limit exceeded"),
-            _make_gemini_response("Recovered summary"),
+            _make_deepseek_response("Recovered summary"),
         ]
         mock_get_client.return_value = mock_client
 
-        # Disable retry wait to speed up test
         generate_summary.retry.wait = wait_none()
         try:
             result = generate_summary("transcript")
             assert result == "Recovered summary"
-            assert mock_client.models.generate_content.call_count == 2
+            assert mock_client.chat.completions.create.call_count == 2
         finally:
             from tenacity import wait_exponential
             generate_summary.retry.wait = wait_exponential(
@@ -87,15 +75,10 @@ class TestGenerateSummary:
             )
 
 
-# ---------------------------------------------------------------------------
-# generate_slide_content — success
-# ---------------------------------------------------------------------------
-
-
 class TestGenerateSlideContent:
     """Tests for generate_slide_content function."""
 
-    @patch("app.services.summarizer._get_client")
+    @patch("app.services.summarizer.get_client")
     def test_valid_json_returns_slide_content(self, mock_get_client, sample_transcript):
         valid_json = json.dumps({
             "title": "ML Fundamentals",
@@ -111,7 +94,7 @@ class TestGenerateSlideContent:
             ],
         })
         mock_client = MagicMock()
-        mock_client.models.generate_content.return_value = _make_gemini_response(
+        mock_client.chat.completions.create.return_value = _make_deepseek_response(
             valid_json,
         )
         mock_get_client.return_value = mock_client
@@ -128,17 +111,16 @@ class TestGenerateSlideContent:
             "Takeaway 1", "Takeaway 2", "Takeaway 3",
         ]
 
-    @patch("app.services.summarizer._get_client")
+    @patch("app.services.summarizer.get_client")
     def test_missing_bullet_points_defaults_to_empty(self, mock_get_client):
-        """Slides without bullet_points key get empty list."""
         valid_json = json.dumps({
             "title": "Sparse Presentation",
             "slides": [
-                {"title": "Only Title"},  # no bullet_points key
+                {"title": "Only Title"},
             ],
         })
         mock_client = MagicMock()
-        mock_client.models.generate_content.return_value = _make_gemini_response(
+        mock_client.chat.completions.create.return_value = _make_deepseek_response(
             valid_json,
         )
         mock_get_client.return_value = mock_client
@@ -148,17 +130,16 @@ class TestGenerateSlideContent:
         assert result.slides[0].title == "Only Title"
         assert result.slides[0].bullet_points == []
 
-    @patch("app.services.summarizer._get_client")
+    @patch("app.services.summarizer.get_client")
     def test_missing_slide_title_defaults_to_untitled(self, mock_get_client):
-        """Slides without title key get 'Untitled Slide'."""
         valid_json = json.dumps({
             "title": "Presentation",
             "slides": [
-                {"bullet_points": ["A", "B"]},  # no title key
+                {"bullet_points": ["A", "B"]},
             ],
         })
         mock_client = MagicMock()
-        mock_client.models.generate_content.return_value = _make_gemini_response(
+        mock_client.chat.completions.create.return_value = _make_deepseek_response(
             valid_json,
         )
         mock_get_client.return_value = mock_client
@@ -168,24 +149,17 @@ class TestGenerateSlideContent:
         assert result.slides[0].title == "Untitled Slide"
 
 
-# ---------------------------------------------------------------------------
-# generate_slide_content — error paths
-# ---------------------------------------------------------------------------
-
-
 class TestGenerateSlideContentErrors:
     """Tests for generate_slide_content error handling."""
 
-    @patch("app.services.summarizer._get_client")
+    @patch("app.services.summarizer.get_client")
     def test_invalid_json_raises_error(self, mock_get_client):
-        """Non-JSON response raises SlideContentGenerationError."""
         mock_client = MagicMock()
-        mock_client.models.generate_content.return_value = _make_gemini_response(
+        mock_client.chat.completions.create.return_value = _make_deepseek_response(
             "This is not JSON at all {{{",
         )
         mock_get_client.return_value = mock_client
 
-        # Disable retry wait
         generate_slide_content.retry.wait = wait_none()
         try:
             with pytest.raises(SlideContentGenerationError, match="invalid JSON"):
@@ -196,12 +170,11 @@ class TestGenerateSlideContentErrors:
                 multiplier=1, min=2, max=30,
             )
 
-    @patch("app.services.summarizer._get_client")
+    @patch("app.services.summarizer.get_client")
     def test_missing_title_key_raises_error(self, mock_get_client):
-        """JSON without 'title' key raises SlideContentGenerationError."""
         bad_json = json.dumps({"slides": [{"title": "A", "bullet_points": []}]})
         mock_client = MagicMock()
-        mock_client.models.generate_content.return_value = _make_gemini_response(
+        mock_client.chat.completions.create.return_value = _make_deepseek_response(
             bad_json,
         )
         mock_get_client.return_value = mock_client
@@ -218,12 +191,11 @@ class TestGenerateSlideContentErrors:
                 multiplier=1, min=2, max=30,
             )
 
-    @patch("app.services.summarizer._get_client")
+    @patch("app.services.summarizer.get_client")
     def test_missing_slides_key_raises_error(self, mock_get_client):
-        """JSON without 'slides' key raises SlideContentGenerationError."""
         bad_json = json.dumps({"title": "No Slides Here"})
         mock_client = MagicMock()
-        mock_client.models.generate_content.return_value = _make_gemini_response(
+        mock_client.chat.completions.create.return_value = _make_deepseek_response(
             bad_json,
         )
         mock_get_client.return_value = mock_client

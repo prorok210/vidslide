@@ -30,7 +30,12 @@ class UploadResponse(BaseModel):
     theme: str = "corporate"
 
 
-class YouTubeRequest(BaseModel):
+class RutubeRequest(BaseModel):
+    url: str
+    theme: str = "corporate"
+
+
+class YoutubeRequest(BaseModel):
     url: str
     theme: str = "corporate"
 
@@ -63,6 +68,7 @@ class Slide:
     image_url: str | None = None
     image_bytes: bytes | None = None
     notes: str | None = None
+    image_prompt: str | None = None
 
 
 @dataclass

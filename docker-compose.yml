@@ -19,8 +19,7 @@ services:
       redis:
         condition: service_healthy
     env_file:
-      - path: .env.local
-        required: false
+      - .env.local
     environment:
       VIDSLIDE_REDIS_URL: redis://redis:6379/0
       VIDSLIDE_UPLOAD_DIR: /data/uploads
@@ -45,8 +44,7 @@ services:
       bgutil-provider:
         condition: service_started
     env_file:
-      - path: .env.local
-        required: false
+      - .env.local
     environment:
       VIDSLIDE_REDIS_URL: redis://redis:6379/0
       VIDSLIDE_UPLOAD_DIR: /data/uploads
