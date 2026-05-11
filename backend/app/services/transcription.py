@@ -22,18 +22,9 @@ def transcribe_audio(
 ) -> TranscriptionResult:
     """Transcribe audio file using faster-whisper.
 
-    Runs locally on CPU using the specified model size.
-    Model is downloaded on first use and cached in ~/.cache/huggingface/.
-
-    Args:
-        audio_path: Path to audio file (mp3, wav, etc.)
-        progress_callback: Optional callback (current_chunk, total_chunks)
-        model_size: Whisper model size (tiny, base, small, medium, large-v3)
-        device: cpu or cuda
-        compute_type: int8, float16, float32
-
-    Returns:
-        TranscriptionResult with full text, empty segments and duration.
+    Returns TranscriptionResult with full text AND timestamped segments.
+    Segments are preserved so slide→video frame alignment can use
+    exact speech timestamps.
     """
     if not Path(audio_path).exists():
         raise FileNotFoundError(f"Audio file not found: {audio_path}")
@@ -47,7 +38,7 @@ def transcribe_audio(
 
     model = WhisperModel(model_size, device=device, compute_type=compute_type)
 
-    segments, info = model.transcribe(audio_path, beam_size=5)
+    segments_generator, info = model.transcribe(audio_path, beam_size=5)
 
     detected_language = info.language if info is not None else "unknown"
     duration = info.duration if info is not None else 0.0
@@ -58,13 +49,20 @@ def transcribe_audio(
     )
 
     text_parts: list[str] = []
-    for segment in segments:
-        text_parts.append(segment.text.strip())
+    segments: list[dict] = []
+    for seg in segments_generator:
+        text_parts.append(seg.text.strip())
+        segments.append({
+            "start": round(seg.start, 2),
+            "end": round(seg.end, 2),
+            "text": seg.text.strip(),
+        })
 
     full_text = " ".join(text_parts)
     logger.info(
-        "Transcription complete: text_length=%d chars, language=%s",
+        "Transcription complete: text_length=%d chars, segments=%d, language=%s",
         len(full_text),
+        len(segments),
         detected_language,
     )
 
@@ -73,6 +71,6 @@ def transcribe_audio(
 
     return TranscriptionResult(
         text=full_text,
-        segments=[],
+        segments=segments,
         duration=duration,
     )

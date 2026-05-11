@@ -14,10 +14,12 @@ class TestTranscribeAudio:
     """Tests for transcribe_audio with mocked WhisperModel."""
 
     def _make_whisper_segments(self, texts: list[str]):
-        """Simulate faster-whisper segment generator."""
-        for text in texts:
+        """Simulate faster-whisper segment generator with timestamps."""
+        for i, text in enumerate(texts):
             seg = MagicMock()
             seg.text = text
+            seg.start = float(i * 5)      # 5s per segment
+            seg.end = float((i + 1) * 5)
             yield seg
 
     @patch("app.services.transcription.WhisperModel")
@@ -39,6 +41,9 @@ class TestTranscribeAudio:
         assert isinstance(result, TranscriptionResult)
         assert result.text == "Hello world"
         assert result.duration == 10.0
+        assert len(result.segments) == 1
+        assert result.segments[0]["start"] == 0.0
+        assert result.segments[0]["text"] == "Hello world"
         mock_model.transcribe.assert_called_once()
 
     @patch("app.services.transcription.WhisperModel")
