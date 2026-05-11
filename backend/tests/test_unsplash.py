@@ -77,11 +77,13 @@ class TestUnsplashClient:
 class TestExtractKeywords:
     def test_extracts_long_words(self):
         keywords = _extract_keywords("Introduction to Machine Learning Basics")
-        assert "Introduction" in keywords
-        assert "Machine" in keywords
+        assert len(keywords) >= 1
+        first_query = keywords[0]
+        assert "Introduction" in first_query
 
     def test_short_title_returns_title(self):
-        assert _extract_keywords("AI") == "AI"
+        keywords = _extract_keywords("AI")
+        assert keywords == ["AI"]
 
 
 class TestFetchSlideImages:

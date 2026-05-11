@@ -68,6 +68,7 @@ class Slide:
     image_url: str | None = None
     image_bytes: bytes | None = None
     notes: str | None = None
+    image_prompt: str | None = None
 
 
 @dataclass

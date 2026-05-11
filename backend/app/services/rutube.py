@@ -80,9 +80,11 @@ def get_video_info(url: str) -> dict:
 
 
 def download_rutube_video(url: str, output_dir: str) -> DownloadResult:
-    """Download Rutube video audio. Returns DownloadResult dataclass.
+    """Download Rutube video (mp4). Returns DownloadResult dataclass.
 
     Validates duration before downloading. Raises VideoTooLongError if over limit.
+    The downloaded video file is later used for both audio extraction AND
+    video frame extraction for slide imagery.
     """
     logger.info(f"Starting Rutube download: url={url}, output_dir={output_dir}")
 
@@ -98,24 +100,17 @@ def download_rutube_video(url: str, output_dir: str) -> DownloadResult:
 
     outtmpl = f"{output_dir}/%(id)s.%(ext)s"
     opts = _ydl_opts({
-        "format": "bestaudio/best",
+        "format": "bestvideo[ext=mp4]+bestaudio[ext=m4a]/best[ext=mp4]/best",
         "outtmpl": outtmpl,
         "noplaylist": True,
-        "postprocessors": [
-            {
-                "key": "FFmpegExtractAudio",
-                "preferredcodec": "mp3",
-            }
-        ],
     })
 
     try:
         with yt_dlp.YoutubeDL(opts) as ydl:
             result = ydl.extract_info(url, download=True)
 
-            # Use prepare_filename to get the actual output path
             prepared_filename = ydl.prepare_filename(result)
-            output_path = str(Path(prepared_filename).with_suffix(".mp3"))
+            output_path = str(Path(prepared_filename).with_suffix(".mp4"))
 
             logger.info(f"Rutube download complete: output_path={output_path}, title={info['title']}, duration={duration}s")
 

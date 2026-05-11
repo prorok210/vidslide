@@ -64,14 +64,28 @@ def _apply_body_style(text_frame, bullets: list[str], theme: ThemeConfig) -> Non
         paragraph.font.color.rgb = _rgb(theme.text_color)
 
 
+_TEXT_LEFT = 0.8
+_TEXT_TOP = 1.8
+_TEXT_WIDTH_FULL = 11.5
+_TEXT_WIDTH_WITH_IMAGE = 6.2
+_TEXT_HEIGHT = 5.0
+
+_IMAGE_LEFT = 7.5
+_IMAGE_TOP = 2.0
+_IMAGE_WIDTH = 5.0
+_IMAGE_MAX_HEIGHT = 5.0
+
+
 def _add_image_to_slide(slide, image_bytes: bytes) -> None:
     try:
-        slide.shapes.add_picture(
+        pic = slide.shapes.add_picture(
             BytesIO(image_bytes),
-            Inches(7),
-            Inches(2),
-            width=Inches(5),
+            Inches(_IMAGE_LEFT),
+            Inches(_IMAGE_TOP),
+            width=Inches(_IMAGE_WIDTH),
         )
+        if pic.height > Inches(_IMAGE_MAX_HEIGHT):
+            pic.height = Inches(_IMAGE_MAX_HEIGHT)
     except Exception as exc:
         logger.warning("Failed to add image to slide: %s", exc)
 
@@ -116,17 +130,25 @@ def generate_pptx(content: SlideContent, output_path: str, theme: str = "corpora
                     color=selected_theme.primary_color,
                 )
 
-            try:
+            has_image = slide_data.image_bytes is not None
+
+            if has_image:
+                body = slide.shapes.add_textbox(
+                    Inches(_TEXT_LEFT),
+                    Inches(_TEXT_TOP),
+                    Inches(_TEXT_WIDTH_WITH_IMAGE),
+                    Inches(_TEXT_HEIGHT),
+                )
+                text_frame = getattr(body, "text_frame", None)
+                if text_frame is not None:
+                    text_frame.word_wrap = True
+                _add_image_to_slide(slide, slide_data.image_bytes)
+            else:
                 body = slide.placeholders[1]
-            except KeyError:
-                body = slide.shapes.add_textbox(Inches(1), Inches(2), Inches(11), Inches(5))
 
             text_frame = getattr(body, "text_frame", None)
             if text_frame is not None:
                 _apply_body_style(text_frame, slide_data.bullet_points, selected_theme)
-
-            if slide_data.image_bytes is not None:
-                _add_image_to_slide(slide, slide_data.image_bytes)
 
             if slide_data.notes is not None:
                 slide.notes_slide.notes_text_frame.text = slide_data.notes

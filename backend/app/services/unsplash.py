@@ -65,23 +65,75 @@ class UnsplashClient:
             return None
 
 
-def _extract_keywords(title: str) -> str:
-    """Extract keywords from slide title for image search."""
-    # Simple heuristic: use the title as-is, stripped of very short words
+def _extract_keywords(title: str, bullet_points: list[str] | None = None) -> list[str]:
+    """Extract keyword queries from slide title and bullet points for image search.
+
+    Returns up to 3 query variations to try, most specific first.
+    """
+    queries: list[str] = []
+
     words = [w for w in title.split() if len(w) > 3]
-    return " ".join(words[:3]) if words else title
+    if words:
+        queries.append(" ".join(words[:4]))
+
+    if bullet_points:
+        topic_words: set[str] = set()
+        for bp in bullet_points:
+            for w in bp.split():
+                w_clean = w.strip(".,;:!?()")
+                if len(w_clean) > 4 and w_clean[0].isupper():
+                    topic_words.add(w_clean)
+        if topic_words:
+            queries.append(" ".join(sorted(topic_words)[:4]))
+        for bp in bullet_points:
+            words_bp = [w for w in bp.split() if len(w) > 3]
+            if words_bp:
+                queries.append(" ".join(words_bp[:3]))
+                break
+
+    if not queries:
+        queries.append(title)
+
+    return queries
 
 
-def fetch_slide_images(slides: list[Slide], access_key: str) -> list[Slide]:
-    """Fetch images from Unsplash for slides. Modifies slides in-place and returns them."""
+def fetch_slide_images(
+    slides: list[Slide],
+    access_key: str,
+    orientation: str = "landscape",
+    queries: list[str] | None = None,
+) -> list[Slide]:
+    """Fetch images from Unsplash for slides. Modifies slides in-place.
+
+    If `queries` is provided (one per slide), uses those as primary search
+    terms (typically AI-generated English queries from DeepSeek).
+    Falls back to keyword extraction from slide title + bullet points.
+    Skips slides that already have image_bytes.
+    """
     if not access_key:
         return slides
 
     client = UnsplashClient(access_key)
 
-    for slide in slides:
-        query = _extract_keywords(slide.title)
-        url = client.search_photo(query)
+    for i, slide in enumerate(slides):
+        if slide.image_bytes is not None:
+            continue
+
+        primary_query: str | None = None
+        if queries and i < len(queries) and queries[i]:
+            primary_query = queries[i]
+
+        fallback_queries = _extract_keywords(slide.title, slide.bullet_points)
+
+        url: str | None = None
+        if primary_query:
+            url = client.search_photo(primary_query, orientation=orientation)
+        if not url:
+            for query in fallback_queries:
+                url = client.search_photo(query, orientation=orientation)
+                if url:
+                    break
+
         if url:
             slide.image_url = url
             image_bytes = client.download_image(url)

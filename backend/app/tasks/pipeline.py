@@ -10,10 +10,12 @@ from app.config import settings
 from app.models import TaskStage
 from app.services.audio import extract_audio
 from app.services.pptx_gen import generate_pptx
-from app.services.summarizer import generate_slide_content, generate_summary
+from app.services.summarizer import generate_slide_content, generate_summary, generate_unsplash_queries
 from app.services.transcription import transcribe_audio
 from app.services.rutube import download_rutube_video
 from app.services.youtube import download_youtube_video
+from app.services.unsplash import fetch_slide_images
+from app.services.video_frames import extract_frames
 
 logger = logging.getLogger(__name__)
 
@@ -196,16 +198,43 @@ async def process_video(
             detail="Creating slide content",
         )
 
-        if settings.unsplash_access_key:
+        # --- Image pipeline: Unsplash -> Video frames ---
+        unsplash_key = settings.unsplash_access_key
+        unsplash_queries: list[str] = []
+        if unsplash_key:
+            await update_progress(
+                redis, task_id, TaskStage.GENERATING_PPTX, 78,
+                sub_stage="generating_queries",
+                detail="Generating image search queries",
+            )
+            unsplash_queries = await asyncio.to_thread(
+                generate_unsplash_queries, slide_content.slides,
+            )
+
             await update_progress(
                 redis, task_id, TaskStage.GENERATING_PPTX, 80,
-                sub_stage="fetching_images",
-                detail="Fetching slide images",
+                sub_stage="fetching_unsplash",
+                detail="Fetching images from Unsplash",
             )
-            from app.services.unsplash import fetch_slide_images
-            slide_content.slides = await asyncio.to_thread(
-                fetch_slide_images, slide_content.slides, settings.unsplash_access_key
+            await asyncio.to_thread(
+                fetch_slide_images, slide_content.slides, unsplash_key, "landscape", unsplash_queries,
             )
+
+        slides_without_images = [s for s in slide_content.slides if s.image_bytes is None]
+        if slides_without_images and video_path and Path(video_path).exists():
+            await update_progress(
+                redis, task_id, TaskStage.GENERATING_PPTX, 83,
+                sub_stage="extracting_frames",
+                detail="Extracting frames from video",
+            )
+            try:
+                frame_count = min(len(slides_without_images), 10)
+                frames = await asyncio.to_thread(extract_frames, video_path, frame_count, upload_dir)
+                for i, slide in enumerate(slides_without_images):
+                    if i < len(frames):
+                        slide.image_bytes = frames[i]
+            except Exception:
+                logger.warning("Video frame extraction failed, proceeding without frames", exc_info=True)
 
         await update_progress(
             redis, task_id, TaskStage.GENERATING_PPTX, 85,
